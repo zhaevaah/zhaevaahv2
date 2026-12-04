@@ -145,7 +145,7 @@ function formatDbOrder(dbOrder: any): Order {
   const normalizedItems: OrderItem[] = rawItems.map((item: any, idx: number) => ({
     id: item.id || item.productId || `item-${idx}`,
     name: item.title || item.name || "Handcrafted Jewellery",
-    image: item.image || item.primaryImage || "/images/product_1_main.png",
+    image: item.image || item.primaryImage || "/category/ring.webp",
     specs:
       item.specs ||
       `${item.selectedPurity || "18kt Gold"}${item.selectedSize ? ` • Size ${item.selectedSize}` : ""}${

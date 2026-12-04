@@ -37,16 +37,11 @@ export default function GenderCollectionSection() {
         <div className="mb-14 sm:mb-20">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6 sm:mb-8 border-b border-[#EAE3D5] pb-4">
             <div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#B8933F]/10 border border-[#B8933F]/30 text-[#8C6D23] text-[10px] sm:text-[11px] font-bold tracking-widest uppercase mb-2">
-                <FemaleSymbolIcon className="w-3.5 h-3.5 text-[#B8933F]" />
-                <span>CURATED FOR HER</span>
-              </div>
+             
               <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#1C1208] tracking-tight">
                 Trending in Women&apos;s Atelier
               </h2>
-              <p className="text-xs sm:text-sm text-[#767069] font-light mt-1">
-                Handcrafted with hallmarked BIS gold &amp; natural certified diamonds
-              </p>
+         
             </div>
 
             <Link
@@ -77,16 +72,11 @@ export default function GenderCollectionSection() {
         <div>
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6 sm:mb-8 border-b border-[#EAE3D5] pb-4">
             <div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#1C1208]/10 border border-[#1C1208]/20 text-[#1C1208] text-[10px] sm:text-[11px] font-bold tracking-widest uppercase mb-2">
-                <MaleSymbolIcon className="w-3.5 h-3.5 text-[#B8933F]" />
-                <span>CURATED FOR HIM</span>
-              </div>
+           
               <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#1C1208] tracking-tight">
                 Trending in Men&apos;s Collection
               </h2>
-              <p className="text-xs sm:text-sm text-[#767069] font-light mt-1">
-                Architectural silhouettes forged in hallmarked 18kt gold, platinum &amp; diamonds
-              </p>
+       
             </div>
 
             <Link

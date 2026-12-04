@@ -18,7 +18,7 @@ export default function Footer() {
             src="/images/footer_banner.webp"
             alt="ZHAEVAAH Artisanal Fine Jewellery"
             fill
-            priority
+            loading="lazy"
             sizes="100vw"
             className="object-cover object-right"
           />
@@ -26,24 +26,24 @@ export default function Footer() {
           <div className="absolute inset-0 bg-gradient-to-r from-[#C8A360]/85 via-[#C8A360]/35 to-transparent md:from-[#C8A360]/65 md:via-[#C8A360]/15 md:to-transparent" />
         </div>
 
-        <div className="relative z-10 max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 md:py-14">
+        <div className="relative z-10 max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-12 md:py-14">
           <div className="max-w-xl lg:max-w-2xl">
-            <span className="text-[11px] sm:text-xs tracking-[0.25em] uppercase text-[#54380B] font-semibold block mb-2 font-montserrat">
+            <span className="text-[10px] sm:text-xs tracking-[0.22em] sm:tracking-[0.25em] uppercase text-[#54380B] font-semibold block mb-1 sm:mb-2 font-montserrat">
               The Essence of Radiance
             </span>
-            <h3 className="font-montserrat text-2xl sm:text-3xl lg:text-[34px] font-normal text-[#1C1208] mb-3 leading-tight tracking-tight">
+            <h3 className="font-montserrat text-lg sm:text-3xl lg:text-[34px] font-normal text-[#1C1208] mb-1.5 sm:mb-3 leading-tight tracking-tight">
               Celebrating Every Woman’s Unique Beauty
             </h3>
-            <p className="font-poppins text-xs sm:text-sm text-[#38260E] font-medium leading-relaxed mb-6 max-w-lg">
+            <p className="font-poppins text-[11px] sm:text-sm text-[#38260E] font-medium leading-snug sm:leading-relaxed mb-3.5 sm:mb-6 max-w-lg line-clamp-3 sm:line-clamp-none">
               Every woman embodies a rare and distinctive grace. Our bespoke fine jewellery is sculpted not merely to adorn, but to celebrate your inner radiance and the timeless stories you hold dear.
             </p>
 
             <Link
               href="/women"
-              className="inline-flex items-center gap-2.5 px-8 py-3.5 bg-[#1C1208] hover:bg-[#8C6D23] text-white text-xs uppercase tracking-[0.2em] font-medium transition-all duration-300 shadow-md hover:shadow-lg group active:scale-95"
+              className="inline-flex items-center gap-2 sm:gap-2.5 px-5 py-2.5 sm:px-8 sm:py-3.5 bg-[#1C1208] hover:bg-[#8C6D23] text-white text-[11px] sm:text-xs uppercase tracking-[0.18em] sm:tracking-[0.2em] font-medium transition-all duration-300 shadow-md hover:shadow-lg group active:scale-95"
             >
               <span>SHOP NOW</span>
-              <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
+              <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform duration-300 group-hover:translate-x-1" />
             </Link>
           </div>
         </div>
@@ -196,7 +196,7 @@ export default function Footer() {
           <div className="w-full md:w-auto">
             <PaymentMethodsStrip
               compact
-              className="max-w-[360px] sm:max-w-[390px] mx-auto md:mx-0 border-[#EAE3D5] bg-[#FAF9F7]"
+              className="mx-auto md:mx-0"
             />
           </div>
 

@@ -10,12 +10,14 @@ interface CollectionBannerCarouselProps {
   slides?: BannerSlide[];
   fallbackImage?: string;
   autoPlayInterval?: number;
+  isLoading?: boolean;
 }
 
 export default function CollectionBannerCarousel({
   slides,
   fallbackImage = "/images/drop_cut_blue_banner.jpg",
   autoPlayInterval = 5000,
+  isLoading = false,
 }: CollectionBannerCarouselProps) {
   // Normalize slides
   const activeSlides: BannerSlide[] =
@@ -74,9 +76,24 @@ export default function CollectionBannerCarousel({
     touchEndX.current = null;
   };
 
+  if (isLoading) {
+    return (
+      <section className="mb-2 sm:mb-3 relative w-full select-none" aria-label="Loading promotional banner...">
+        <div className="relative w-full h-[145px] sm:h-[195px] md:h-[235px] lg:h-[270px] xl:h-[295px] rounded-xl sm:rounded-2xl overflow-hidden skeleton-shimmer border border-[#EAE3D5]/80 shadow-xs">
+          <div className="absolute inset-0 bg-gradient-to-t from-black/10 via-transparent to-transparent pointer-events-none" />
+          <div className="absolute bottom-2.5 sm:bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-10">
+            <div className="w-5 h-1.5 rounded-full bg-white/60 skeleton-shimmer shadow-xs" />
+            <div className="w-1.5 h-1.5 rounded-full bg-white/30 skeleton-shimmer" />
+            <div className="w-1.5 h-1.5 rounded-full bg-white/30 skeleton-shimmer" />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section
-      className="mb-4 sm:mb-6 relative w-full group select-none"
+      className="mb-2 sm:mb-3 relative w-full group select-none"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onTouchStart={handleTouchStart}
@@ -84,8 +101,10 @@ export default function CollectionBannerCarousel({
       onTouchEnd={handleTouchEnd}
       aria-label="Promotional Carousel"
     >
-      {/* Sleek Compact Banner Container - Image Only (Reduced Height) */}
-      <div className="relative w-full h-[125px] sm:h-[170px] md:h-[200px] lg:h-[230px] xl:h-[250px] rounded-xl sm:rounded-2xl overflow-hidden bg-[#181512] border border-[#EAE3D5] shadow-xs">
+      {/* Sleek Compact Banner Container - Image Only (Adjusted Height) */}
+      <div className="relative w-full h-[145px] sm:h-[195px] md:h-[235px] lg:h-[270px] xl:h-[295px] rounded-xl sm:rounded-2xl overflow-hidden bg-[#181512] border border-[#EAE3D5] shadow-xs">
+        {/* Shimmer underlay for smooth image transitions */}
+        <div className="absolute inset-0 skeleton-shimmer z-0 pointer-events-none" />
         {activeSlides.map((slide, idx) => {
           const isCurrent = idx === currentIndex;
           const content = (
@@ -100,7 +119,10 @@ export default function CollectionBannerCarousel({
                 alt={slide.alt || `Promotional Banner ${idx + 1}`}
                 fill
                 priority={idx === 0}
-                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 100vw, 1280px"
+                loading={idx === 0 ? undefined : "lazy"}
+                quality={95}
+                unoptimized={Boolean(slide.image && (slide.image.startsWith("http://") || slide.image.startsWith("https://")))}
+                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 100vw, 1920px"
                 className="object-cover object-center w-full h-full"
               />
             </div>

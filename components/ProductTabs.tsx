@@ -16,12 +16,20 @@ export default function ProductTabs({ product }: ProductTabsProps) {
   useEffect(() => {
     if (!product) return;
     try {
-      const saved =
-        localStorage.getItem(`zhaevaah_product_override_${product.id}`) ||
-        localStorage.getItem(`zhaevaah_product_override_${product.slug}`);
+      const idKey = `zhaevaah_product_override_${product.id}`;
+      const slugKey = product.slug ? `zhaevaah_product_override_${product.slug}` : "";
+      const saved = localStorage.getItem(idKey) || (slugKey ? localStorage.getItem(slugKey) : null);
       if (saved) {
         const parsed = JSON.parse(saved);
-        setProductData((prev: any) => ({ ...prev, ...parsed }));
+        const hasDummy =
+          parsed.primaryImage?.includes("/images/product_") ||
+          parsed.primaryImage?.includes("ZhaevaahHero");
+        if (hasDummy) {
+          localStorage.removeItem(idKey);
+          if (slugKey) localStorage.removeItem(slugKey);
+        } else {
+          setProductData((prev: any) => ({ ...prev, ...parsed }));
+        }
       }
     } catch {}
   }, [product?.id, product?.slug]);

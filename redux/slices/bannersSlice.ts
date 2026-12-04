@@ -17,8 +17,22 @@ export const fetchBanners = createAsyncThunk(
   "banners/fetchBanners",
   async (type?: string) => {
     const res = await apiGetBanners(type);
-    if (res.success && Array.isArray(res.banners)) {
-      return res.banners;
+    if (res?.success) {
+      if (Array.isArray(res.banners)) {
+        return res.banners;
+      }
+      if (type && Array.isArray(res.banners?.[type.toLowerCase()])) {
+        return res.banners[type.toLowerCase()];
+      }
+      if (res.banners?.hero && (!type || type.toUpperCase() === "HERO")) {
+        return res.banners.hero;
+      }
+      if (Array.isArray(res.banners?.all)) {
+        return res.banners.all;
+      }
+      if (Array.isArray(res.all)) {
+        return res.all;
+      }
     }
     return [];
   }

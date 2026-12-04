@@ -25,10 +25,12 @@ import ProductGridSkeleton from "./skeletons/ProductGridSkeleton";
 import { MENS_CATEGORIES, CatalogProduct } from "../data/products";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import { fetchMensProducts, fetchCategories } from "../redux/slices/productsSlice";
+import { resolveCategoryImage } from "../lib/categoryImages";
 import {
   CollectionPageConfig,
   DEFAULT_MENS_PAGE_CONFIG,
 } from "../lib/collectionPageConfig";
+import { apiGetBanners } from "../lib/api";
 
 const ITEMS_PER_PAGE = 20;
 
@@ -74,13 +76,14 @@ function MenContentInner() {
   const [collectionConfig, setCollectionConfig] = useState<CollectionPageConfig>(DEFAULT_MENS_PAGE_CONFIG);
   const [customCategories, setCustomCategories] = useState<any[]>([]);
   const [couponCopied, setCouponCopied] = useState(false);
+  const [isBannersLoading, setIsBannersLoading] = useState(true);
 
   useEffect(() => {
     setIsHydrated(true);
     dispatch(fetchMensProducts({ limit: 100 }));
     dispatch(fetchCategories("men"));
 
-    const loadConfig = () => {
+    const loadConfig = async () => {
       try {
         const saved = localStorage.getItem("zhaevaah_mens_page_config");
         if (saved) {
@@ -93,6 +96,32 @@ function MenContentInner() {
           if (Array.isArray(parsedCats) && parsedCats.length > 0) setCustomCategories(parsedCats);
         }
       } catch {}
+
+      // Fetch dynamic banners directly from MongoDB backend
+      try {
+        setIsBannersLoading(true);
+        const res = await apiGetBanners("MEN");
+        const backendBanners = (res as any)?.banners || [];
+        if (Array.isArray(backendBanners) && backendBanners.length > 0) {
+          const mappedSlides = backendBanners.map((b: any, idx: number) => ({
+            id: b.id || `m-backend-slide-${idx}`,
+            image: b.image,
+            link: b.link || "/men",
+            alt: b.title || b.subtitle || "Men's Collection Promotional Banner",
+          }));
+          setCollectionConfig((prev) => ({
+            ...prev,
+            promoBanner: {
+              ...prev.promoBanner,
+              slides: mappedSlides,
+            },
+          }));
+        }
+      } catch (bannerErr) {
+        console.warn("[MenPage] Error loading backend banners:", bannerErr);
+      } finally {
+        setIsBannersLoading(false);
+      }
     };
 
     loadConfig();
@@ -194,7 +223,7 @@ function MenContentInner() {
         id: c.id || c.slug || c.name,
         name: c.name,
         slug: c.slug || c.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-        image: c.image || "/images/product_4_main.png",
+        image: resolveCategoryImage(c.name, c.image, c.gender || "men"),
         badge: c.badge || undefined,
         itemCount: c.itemCount || `${c.count || 0} Designs`,
       }));
@@ -321,31 +350,13 @@ function MenContentInner() {
     minRating !== null;
 
   return (
-    <div className="w-full bg-[#FAF9F7] py-10 font-poppins">
+    <div className="w-full bg-[#FAF9F7] pt-3 sm:pt-4 pb-10 font-poppins">
       <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
         
-        {/* Breadcrumb Bar */}
-        <div className="mb-4">
-          <nav aria-label="Breadcrumb" className="flex items-center space-x-2 text-xs text-[#767069]">
-            <Link href="/" className="hover:text-[#B8933F] transition-colors">
-              Home
-            </Link>
-            <span>/</span>
-            <span className="font-semibold text-[#1C1208]">
-              Men&apos;s Collection
-            </span>
-            {selectedCategory !== "All Categories" && (
-              <>
-                <span>/</span>
-                <span className="text-[#B8933F]">{selectedCategory}</span>
-              </>
-            )}
-          </nav>
-        </div>
-
         {/* 16:9 Image-Only Promotional Carousel */}
         {collectionConfig.promoBanner?.enabled !== false && (
           <CollectionBannerCarousel
+            isLoading={isBannersLoading}
             slides={
               collectionConfig.promoBanner?.slides && collectionConfig.promoBanner.slides.length > 0
                 ? collectionConfig.promoBanner.slides
@@ -374,25 +385,10 @@ function MenContentInner() {
           />
         )}
 
-        {/* Header Title & Section Marker */}
-        <div id="catalog-section" className="mb-4 sm:mb-6 pt-1 sm:pt-4">
-          <div className="flex items-baseline justify-between border-b border-[#EAE3D5] pb-2 sm:pb-4">
-            <div>
-              <h2 className="font-serif-luxury text-xl sm:text-3xl font-bold text-[#1C1208] tracking-tight">
-                {collectionConfig.pageTitle || "Men's Luxury Fine Jewellery & Vault"}
-              </h2>
-              <p className="hidden sm:block text-xs sm:text-sm text-[#767069] font-light mt-1">
-                Filter and explore our complete certified hallmarked creations.
-              </p>
-            </div>
-            
-            <span className="hidden sm:inline-block text-xs text-[#767069]">
-              {totalProducts} Total Items
-            </span>
-          </div>
-
+        {/* Section Marker & Mobile Filter Bar */}
+        <div id="catalog-section" className="mb-2 sm:mb-3 pt-0">
           {/* Compact Mobile Filter & Sort Toolbar (Single Row, ultra space-saving) */}
-          <div className="lg:hidden flex items-center justify-between gap-2 pt-2.5">
+          <div className="lg:hidden flex items-center justify-between gap-2">
             {/* Compact Filter Pill Button */}
             <button
               type="button"
@@ -432,7 +428,7 @@ function MenContentInner() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           
           {/* ── Left Sidebar Filters (Desktop) ── */}
-          <aside className="hidden lg:block lg:col-span-3 bg-white p-6 rounded-xs border border-[#EAE3D5] shadow-xs space-y-7 sticky top-28">
+          <aside className="hidden lg:block lg:col-span-3 bg-white p-6 rounded-2xl border border-[#EAE3D5] shadow-xs space-y-7 sticky top-28">
             
             {/* Header + Reset */}
             <div className="flex items-center justify-between border-b border-[#EAE3D5] pb-4">
@@ -472,9 +468,10 @@ function MenContentInner() {
                       type="button"
                       onClick={() => {
                         setSelectedCategory(cat);
+                        setSelectedCategory(cat);
                         setCurrentPage(1);
                       }}
-                      className={`w-full flex items-center justify-between text-xs py-1.5 px-2 rounded-xs transition-colors cursor-pointer ${
+                      className={`w-full flex items-center justify-between text-xs py-2 px-2.5 rounded-xl transition-colors cursor-pointer ${
                         selectedCategory === cat
                           ? "bg-[#FAF6EE] text-[#B8933F] font-semibold"
                           : "text-[#6E675F] hover:bg-[#FAF9F7] hover:text-[#1C1208]"
@@ -535,7 +532,7 @@ function MenContentInner() {
                       setMinRating(minRating === starVal ? null : starVal);
                       setCurrentPage(1);
                     }}
-                    className={`w-full flex items-center justify-between p-1.5 rounded-xs transition-colors cursor-pointer ${
+                    className={`w-full flex items-center justify-between p-2 rounded-xl transition-colors cursor-pointer ${
                       minRating === starVal
                         ? "bg-[#FAF6EE] text-[#B8933F]"
                         : "hover:bg-[#FAF9F7] text-[#6E675F]"
@@ -575,7 +572,7 @@ function MenContentInner() {
                       setSelectedMetal(metal);
                       setCurrentPage(1);
                     }}
-                    className={`w-full text-left text-xs py-1.5 px-2 rounded-xs transition-colors cursor-pointer ${
+                    className={`w-full text-left text-xs py-2 px-2.5 rounded-xl transition-colors cursor-pointer ${
                       selectedMetal === metal
                         ? "bg-[#FAF6EE] text-[#B8933F] font-semibold"
                         : "text-[#6E675F] hover:bg-[#FAF9F7]"
@@ -601,7 +598,7 @@ function MenContentInner() {
                       setSelectedGemstone(gem);
                       setCurrentPage(1);
                     }}
-                    className={`w-full text-left text-xs py-1.5 px-2 rounded-xs transition-colors cursor-pointer ${
+                    className={`w-full text-left text-xs py-2 px-2.5 rounded-xl transition-colors cursor-pointer ${
                       selectedGemstone === gem
                         ? "bg-[#FAF6EE] text-[#B8933F] font-semibold"
                         : "text-[#6E675F] hover:bg-[#FAF9F7]"
@@ -619,7 +616,7 @@ function MenContentInner() {
           <main className="lg:col-span-9 flex flex-col">
             
             {/* Top Controls Bar (Desktop) */}
-            <div className="hidden lg:flex bg-white p-4 rounded-xs border border-[#EAE3D5] items-center justify-between gap-4 mb-6 shadow-xs">
+            <div className="hidden lg:flex bg-white p-4 rounded-2xl border border-[#EAE3D5] items-center justify-between gap-4 mb-6 shadow-xs">
               
               {/* Product counter */}
               <div className="text-xs text-[#767069]">
@@ -639,7 +636,7 @@ function MenContentInner() {
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
-                    className="text-xs bg-[#FAF9F7] border border-[#DDD5C7] rounded-xs px-3 py-2 text-[#1C1208] focus:outline-none focus:border-[#B8933F] cursor-pointer"
+                    className="text-xs bg-[#FAF9F7] border border-[#DDD5C7] rounded-xl px-3.5 py-2 text-[#1C1208] focus:outline-none focus:border-[#B8933F] cursor-pointer"
                   >
                     <option value="featured">Featured Collection</option>
                     <option value="price-low">Price: Low to High</option>
@@ -649,13 +646,13 @@ function MenContentInner() {
                 </div>
 
                 {/* Grid Cols Toggle */}
-                <div className="hidden sm:flex items-center border border-[#DDD5C7] rounded-xs overflow-hidden">
+                <div className="hidden sm:flex items-center border border-[#DDD5C7] rounded-xl overflow-hidden p-0.5 bg-[#FAF9F7]">
                   <button
                     type="button"
                     onClick={() => setGridCols(3)}
                     title="3 Columns"
-                    className={`p-2 transition-colors cursor-pointer ${
-                      gridCols === 3 ? "bg-[#1C1208] text-white" : "bg-white text-[#767069]"
+                    className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                      gridCols === 3 ? "bg-[#1C1208] text-white" : "bg-transparent text-[#767069]"
                     }`}
                   >
                     <Grid3X3 className="w-4 h-4" />
@@ -664,8 +661,8 @@ function MenContentInner() {
                     type="button"
                     onClick={() => setGridCols(4)}
                     title="4 Columns"
-                    className={`p-2 transition-colors cursor-pointer ${
-                      gridCols === 4 ? "bg-[#1C1208] text-white" : "bg-white text-[#767069]"
+                    className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                      gridCols === 4 ? "bg-[#1C1208] text-white" : "bg-transparent text-[#767069]"
                     }`}
                   >
                     <LayoutGrid className="w-4 h-4" />
@@ -677,11 +674,11 @@ function MenContentInner() {
 
             {/* Active Filters Badges Bar */}
             {hasActiveFilters && (
-              <div className="flex flex-wrap items-center gap-2 mb-6 bg-white p-3 border border-[#EAE3D5] rounded-xs">
+              <div className="flex flex-wrap items-center gap-2 mb-6 bg-white p-3.5 border border-[#EAE3D5] rounded-2xl shadow-xs">
                 <span className="text-xs text-[#767069] font-medium mr-1">Active:</span>
 
                 {selectedCategory !== "All Categories" && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#FAF6EE] text-[#B8933F] text-xs rounded-xs border border-[#B8933F]/30">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FAF6EE] text-[#B8933F] text-xs rounded-full border border-[#B8933F]/30 font-medium">
                     {selectedCategory}
                     <button type="button" onClick={() => setSelectedCategory("All Categories")} className="cursor-pointer">
                       <X className="w-3 h-3 hover:text-black" />
@@ -690,7 +687,7 @@ function MenContentInner() {
                 )}
 
                 {priceBracket !== "all" && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#FAF6EE] text-[#B8933F] text-xs rounded-xs border border-[#B8933F]/30">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FAF6EE] text-[#B8933F] text-xs rounded-full border border-[#B8933F]/30 font-medium">
                     Price: {priceBracket}
                     <button type="button" onClick={() => setPriceBracket("all")} className="cursor-pointer">
                       <X className="w-3 h-3 hover:text-black" />
@@ -699,7 +696,7 @@ function MenContentInner() {
                 )}
 
                 {minRating !== null && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#FAF6EE] text-[#B8933F] text-xs rounded-xs border border-[#B8933F]/30">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FAF6EE] text-[#B8933F] text-xs rounded-full border border-[#B8933F]/30 font-medium">
                     Rating: {minRating}★+
                     <button type="button" onClick={() => setMinRating(null)} className="cursor-pointer">
                       <X className="w-3 h-3 hover:text-black" />
@@ -708,7 +705,7 @@ function MenContentInner() {
                 )}
 
                 {selectedMetal !== "All Metals" && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#FAF6EE] text-[#B8933F] text-xs rounded-xs border border-[#B8933F]/30">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FAF6EE] text-[#B8933F] text-xs rounded-full border border-[#B8933F]/30 font-medium">
                     {selectedMetal}
                     <button type="button" onClick={() => setSelectedMetal("All Metals")} className="cursor-pointer">
                       <X className="w-3 h-3 hover:text-black" />
@@ -717,7 +714,7 @@ function MenContentInner() {
                 )}
 
                 {selectedGemstone !== "All Gemstones" && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#FAF6EE] text-[#B8933F] text-xs rounded-xs border border-[#B8933F]/30">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FAF6EE] text-[#B8933F] text-xs rounded-full border border-[#B8933F]/30 font-medium">
                     {selectedGemstone}
                     <button type="button" onClick={() => setSelectedGemstone("All Gemstones")} className="cursor-pointer">
                       <X className="w-3 h-3 hover:text-black" />
@@ -739,7 +736,7 @@ function MenContentInner() {
             {isLoading ? (
               <ProductGridSkeleton count={gridCols === 3 ? 6 : 8} cols={gridCols} />
             ) : currentProducts.length === 0 ? (
-              <div className="bg-white rounded-xs border border-[#EAE3D5] p-16 text-center">
+              <div className="bg-white rounded-2xl border border-[#EAE3D5] p-16 text-center">
                 <SlidersHorizontal className="w-12 h-12 text-[#d1cbc3] mx-auto mb-3 stroke-[1.2]" />
                 <h3 className="font-montserrat text-lg font-semibold text-[#1C1208] mb-1">
                   No matching jewellery found
@@ -750,7 +747,7 @@ function MenContentInner() {
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="px-6 py-2.5 bg-[#B8933F] text-white text-xs uppercase font-medium tracking-wider cursor-pointer"
+                  className="px-6 py-2.5 bg-[#B8933F] hover:bg-[#9E792B] text-white text-xs uppercase font-medium tracking-wider rounded-xl cursor-pointer transition-colors"
                 >
                   Reset All Filters
                 </button>
@@ -784,7 +781,7 @@ function MenContentInner() {
                     onClick={() => handlePageChange(activePage - 1)}
                     disabled={activePage <= 1}
                     aria-label="Previous Page"
-                    className="px-3 py-2 border border-[#DDD5C7] rounded-xs bg-white text-xs uppercase font-medium text-[#1C1208] hover:border-[#B8933F] hover:text-[#B8933F] disabled:opacity-40 disabled:hover:border-[#DDD5C7] disabled:hover:text-[#1C1208] transition-colors flex items-center gap-1 cursor-pointer"
+                    className="px-3.5 py-2 border border-[#DDD5C7] rounded-xl bg-white text-xs uppercase font-medium text-[#1C1208] hover:border-[#B8933F] hover:text-[#B8933F] disabled:opacity-40 disabled:hover:border-[#DDD5C7] disabled:hover:text-[#1C1208] transition-colors flex items-center gap-1 cursor-pointer"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
                     <span>Prev</span>
@@ -798,7 +795,7 @@ function MenContentInner() {
                         key={pageNum}
                         type="button"
                         onClick={() => handlePageChange(pageNum)}
-                        className={`w-9 h-9 flex items-center justify-center text-xs rounded-xs border transition-colors cursor-pointer ${
+                        className={`w-9 h-9 flex items-center justify-center text-xs rounded-xl border transition-colors cursor-pointer ${
                           activePage === pageNum
                             ? "bg-[#B8933F] border-[#B8933F] text-white font-semibold shadow-xs"
                             : "bg-white border-[#DDD5C7] text-[#1C1208] hover:border-[#B8933F] hover:text-[#B8933F]"
@@ -815,7 +812,7 @@ function MenContentInner() {
                     onClick={() => handlePageChange(activePage + 1)}
                     disabled={activePage >= totalPages}
                     aria-label="Next Page"
-                    className="px-3 py-2 border border-[#DDD5C7] rounded-xs bg-white text-xs uppercase font-medium text-[#1C1208] hover:border-[#B8933F] hover:text-[#B8933F] disabled:opacity-40 disabled:hover:border-[#DDD5C7] disabled:hover:text-[#1C1208] transition-colors flex items-center gap-1 cursor-pointer"
+                    className="px-3.5 py-2 border border-[#DDD5C7] rounded-xl bg-white text-xs uppercase font-medium text-[#1C1208] hover:border-[#B8933F] hover:text-[#B8933F] disabled:opacity-40 disabled:hover:border-[#DDD5C7] disabled:hover:text-[#1C1208] transition-colors flex items-center gap-1 cursor-pointer"
                   >
                     <span>Next</span>
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -866,7 +863,7 @@ function MenContentInner() {
                         setSelectedCategory(cat);
                         setCurrentPage(1);
                       }}
-                      className={`w-full text-left py-1.5 px-2 rounded-xs flex items-center justify-between cursor-pointer ${
+                      className={`w-full text-left py-2 px-2.5 rounded-xl flex items-center justify-between cursor-pointer ${
                         selectedCategory === cat
                           ? "bg-[#FAF6EE] text-[#B8933F] font-semibold"
                           : "text-[#6E675F]"
@@ -922,7 +919,7 @@ function MenContentInner() {
                         setMinRating(minRating === starVal ? null : starVal);
                         setCurrentPage(1);
                       }}
-                      className={`w-full flex items-center justify-between p-1.5 rounded-xs cursor-pointer ${
+                      className={`w-full flex items-center justify-between p-2 rounded-xl cursor-pointer ${
                         minRating === starVal ? "bg-[#FAF6EE] text-[#B8933F]" : "text-[#6E675F]"
                       }`}
                     >
@@ -946,7 +943,7 @@ function MenContentInner() {
                         setSelectedMetal(metal);
                         setCurrentPage(1);
                       }}
-                      className={`w-full text-left py-1.5 px-2 rounded-xs cursor-pointer ${
+                      className={`w-full text-left py-2 px-2.5 rounded-xl cursor-pointer ${
                         selectedMetal === metal
                           ? "bg-[#FAF6EE] text-[#B8933F] font-semibold"
                           : "text-[#6E675F]"
@@ -972,7 +969,7 @@ function MenContentInner() {
                         setSelectedGemstone(gem);
                         setCurrentPage(1);
                       }}
-                      className={`w-full text-left py-1.5 px-2 rounded-xs cursor-pointer ${
+                      className={`w-full text-left py-2 px-2.5 rounded-xl cursor-pointer ${
                         selectedGemstone === gem
                           ? "bg-[#FAF6EE] text-[#B8933F] font-semibold"
                           : "text-[#6E675F]"
@@ -990,7 +987,7 @@ function MenContentInner() {
               <button
                 type="button"
                 onClick={() => setMobileFilterOpen(false)}
-                className="flex-1 py-2.5 bg-[#B8933F] text-white text-xs uppercase font-medium rounded-xs cursor-pointer"
+                className="flex-1 py-2.5 bg-[#B8933F] text-white text-xs uppercase font-medium rounded-xl cursor-pointer"
               >
                 Apply ({totalProducts})
               </button>
@@ -998,7 +995,7 @@ function MenContentInner() {
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="px-4 py-2.5 border border-[#DDD5C7] text-[#1C1208] text-xs uppercase font-medium rounded-xs cursor-pointer"
+                  className="px-4 py-2.5 border border-[#DDD5C7] text-[#1C1208] text-xs uppercase font-medium rounded-xl cursor-pointer"
                 >
                   Reset
                 </button>

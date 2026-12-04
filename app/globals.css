@@ -83,18 +83,21 @@
 /* Infinite Smooth Marquee Ticker */
 @keyframes marquee-scroll {
   0% {
-    transform: translateX(0%);
+    transform: translate3d(0%, 0, 0);
   }
   100% {
-    transform: translateX(-50%);
+    transform: translate3d(-50%, 0, 0);
   }
 }
 
 .animate-marquee-scroll {
   display: flex;
   width: max-content;
-  animation: marquee-scroll 38s linear infinite;
+  animation: marquee-scroll 65s linear infinite;
   will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: translateZ(0);
 }
 
 .animate-marquee-scroll:hover {
@@ -142,14 +145,27 @@
 .skeleton-shimmer {
   background: linear-gradient(
     90deg,
-    #F3EFE6 0%,
-    #EBE5D8 25%,
-    #F8F5EE 50%,
-    #EBE5D8 75%,
-    #F3EFE6 100%
+    #F4EFE6 0%,
+    #E8E1D3 20%,
+    #FCFAF6 50%,
+    #E8E1D3 80%,
+    #F4EFE6 100%
   );
   background-size: 200% 100%;
-  animation: luxury-shimmer 1.8s ease-in-out infinite;
+  animation: luxury-shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.skeleton-shimmer-dark {
+  background: linear-gradient(
+    90deg,
+    #1F1A15 0%,
+    #2E2720 20%,
+    #423930 50%,
+    #2E2720 80%,
+    #1F1A15 100%
+  );
+  background-size: 200% 100%;
+  animation: luxury-shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 /* Printable Luxury Invoice Stylesheet */

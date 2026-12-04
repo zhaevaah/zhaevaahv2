@@ -61,6 +61,7 @@ interface CarouselSlide {
   title: string;
   subtitle?: string;
   image: string;
+  mobileImage?: string;
   link?: string;
   ctaText?: string;
   badge?: string;
@@ -69,54 +70,24 @@ interface CarouselSlide {
 
 const DEFAULT_CAROUSEL_SLIDES: CarouselSlide[] = [
   {
-    id: "slide-1",
-    title: "Royal Diwali Fine Gold & Solitaire Edit",
+    id: "6b0b707caec7ecf0b8c458d9",
+    title: "Shine With Grace - Exclusive Top Deals",
     subtitle: "Up to 35% Off on BIS 916 Hallmarked Gold & Natural Diamonds",
-    image: "/images/ZhaevaahHero.jpg",
+    image: "https://ik.imagekit.io/itsgcsspk/zhaevaah/banners/top-deals/IMG_5854_1795909677600_g0m3z_PIzV4i-IbXuy.webp",
+    mobileImage: "https://ik.imagekit.io/itsgcsspk/zhaevaah/banners/IMG_5874_1795906614685_eauly_JyPj4sr-8.webp",
     link: "/women",
     ctaText: "EXPLORE OFFERS",
     badge: "FESTIVAL EXCLUSIVE",
     discount: "UP TO 35% OFF",
-  },
-  {
-    id: "slide-2",
-    title: "Bespoke Royal Nizam Bridal Suites",
-    subtitle: "Complimentary 24K Gold Coin with insured express delivery",
-    image: "/images/collection.webp",
-    link: "/women",
-    ctaText: "CLAIM PRIVILEGE",
-    badge: "LIMITED PRIVILEGE",
-    discount: "FREE 24K COIN",
-  },
-  {
-    id: "slide-3",
-    title: "Certified Solitaire Diamond Rings",
-    subtitle: "IGI & SGL Certified natural solitaires crafted in 18kt pure gold",
-    image: "/images/hero_woman_hd.jpg",
-    link: "/women",
-    ctaText: "VIEW COLLECTION",
-    badge: "ATELIER SELECTION",
-    discount: "EXTRA 5% CODE",
-  },
-  {
-    id: "slide-4",
-    title: "Everyday Luxury Tennis Bracelets",
-    subtitle: "Handcrafted 18KT rose gold with prong-set brilliance",
-    image: "/images/bracelet_hotsell_banner.jpg",
-    link: "/women",
-    ctaText: "DISCOVER NOW",
-    badge: "HOTSELL FAVORITE",
-    discount: "EXTRA 20% OFF",
   },
 ];
 
 const PRESET_CAROUSEL_IMAGES = [
   { label: "Hero Solitaire Gold", url: "/images/ZhaevaahHero.jpg" },
   { label: "Royal Bridal Suite", url: "/images/collection.webp" },
-  { label: "Fine Jewelry Model", url: "/images/hero_woman_hd.jpg" },
+  { label: "Diamond Ring Spotlight", url: "/images/ad_banner_ring_full.jpg" },
   { label: "Rose Gold Bracelet", url: "/images/bracelet_hotsell_banner.jpg" },
   { label: "Blue Sapphire Drop", url: "/images/drop_cut_blue_banner.jpg" },
-  { label: "Diamond Ring Spotlight", url: "/images/ad_banner_ring_full.jpg" },
 ];
 
 export default function TopDealsPageContent() {
@@ -167,15 +138,65 @@ export default function TopDealsPageContent() {
   // Carousel Slide Creation Form
   const [newSlideTitle, setNewSlideTitle] = useState("");
   const [newSlideSubtitle, setNewSlideSubtitle] = useState("");
-  const [newSlideImage, setNewSlideImage] = useState("/images/ZhaevaahHero.jpg");
+  const [newSlideImage, setNewSlideImage] = useState(
+    "https://ik.imagekit.io/itsgcsspk/zhaevaah/banners/IMG_5854_1795906544899_wo2nz_JCeg_zaLQ.webp"
+  );
+  const [newSlideMobileImage, setNewSlideMobileImage] = useState(
+    "https://ik.imagekit.io/itsgcsspk/zhaevaah/banners/IMG_5874_1795906614685_eauly_JyPj4sr-8.webp"
+  );
   const [newSlideLink, setNewSlideLink] = useState("/women");
   const [newSlideBadge, setNewSlideBadge] = useState("FESTIVE PRIVILEGE");
   const [newSlideDiscount, setNewSlideDiscount] = useState("UP TO 30% OFF");
   const [newSlideCta, setNewSlideCta] = useState("SHOP THIS DEAL");
 
-  // Load products and backend data
+  // Admin Config Sync State
+  const [adminTopDealsConfig, setAdminTopDealsConfig] = useState<{
+    festivalName?: string;
+    endDate?: string;
+    enabled?: boolean;
+    slides?: any[];
+  } | null>(null);
+
+  // Load products, admin config, and backend data
   const loadCouponsAndBanners = async () => {
     try {
+      // 0. Check admin panel configured slides & festival timing
+      if (typeof window !== "undefined") {
+        try {
+          const raw = localStorage.getItem("zhaevaah_top_deals_config");
+          if (raw) {
+            if (
+              raw.includes("hero_woman") ||
+              raw.includes("ZhaevaahHero") ||
+              raw.includes("hero_slide_1")
+            ) {
+              localStorage.removeItem("zhaevaah_top_deals_config");
+            } else {
+              const parsed = JSON.parse(raw);
+              setAdminTopDealsConfig(parsed);
+              const uniqueAdminSlides = parsed.slides.filter(
+                (s: any, idx: number, arr: any[]) =>
+                  s.image && arr.findIndex((x: any) => x.image === s.image) === idx
+              );
+              if (uniqueAdminSlides.length > 0) {
+                setCarouselSlides(
+                  uniqueAdminSlides.map((s: any, idx: number) => ({
+                    id: s.id || `admin-slide-${idx}`,
+                    title: s.title || s.alt || "Festive Top Deal",
+                    image: s.image,
+                    mobileImage: s.mobileImage || undefined,
+                    link: s.link || "/women",
+                    ctaText: "SHOP NOW",
+                  }))
+                );
+              }
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
       // 1. Fetch backend coupons
       const cRes = await apiGetCoupons({ topDealsOnly: true });
       if (cRes.success && Array.isArray(cRes.coupons) && cRes.coupons.length > 0) {
@@ -188,22 +209,40 @@ export default function TopDealsPageContent() {
         }
       }
 
-      // 2. Fetch promotional/deals carousel banners
+      // 2. Fetch promotional/deals carousel banners from DB
       const bRes = await apiGetBanners("TOP_DEALS");
       if (bRes.success && bRes.banners) {
-        const list = Array.isArray(bRes.banners.topDeals)
-          ? bRes.banners.topDeals
-          : Array.isArray(bRes.banners)
-          ? bRes.banners.filter((b: any) => b.type === "TOP_DEALS")
-          : [];
+        let list: any[] = [];
+        if (Array.isArray(bRes.banners)) {
+          list = bRes.banners;
+        } else if (Array.isArray(bRes.banners.topDeals)) {
+          list = bRes.banners.topDeals;
+        } else if (Array.isArray(bRes.banners.all)) {
+          list = bRes.banners.all;
+        }
 
-        if (list.length > 0) {
+        const validBanners = list.filter(
+          (b: any) =>
+            b &&
+            b.image &&
+            !b.image.includes("hero_woman") &&
+            !b.image.includes("hero_slide_1") &&
+            !b.title?.includes("Woman In Golden Rings")
+        );
+
+        const uniqueBanners = validBanners.filter(
+          (b: any, idx: number, arr: any[]) =>
+            b.image && arr.findIndex((x: any) => x.image === b.image) === idx
+        );
+
+        if (uniqueBanners.length > 0) {
           setCarouselSlides(
-            list.map((b: any) => ({
-              id: b.id || b._id,
-              title: b.title,
+            uniqueBanners.map((b: any, idx: number) => ({
+              id: b.id || b._id || `db-slide-${idx}`,
+              title: b.title || "Festive Top Deal",
               subtitle: b.subtitle,
               image: b.image,
+              mobileImage: b.mobileImage || undefined,
               link: b.link || "/women",
               ctaText: b.ctaText || "SHOP NOW",
               badge: b.badge || "LIMITED DEAL",
@@ -221,6 +260,48 @@ export default function TopDealsPageContent() {
     setIsHydrated(true);
     dispatch(fetchProducts({ limit: 100 }));
     loadCouponsAndBanners();
+
+    // Listen to admin sync events
+    const handleSync = () => {
+      try {
+        const raw = localStorage.getItem("zhaevaah_top_deals_config");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          setAdminTopDealsConfig(parsed);
+          if (Array.isArray(parsed.slides) && parsed.slides.length > 0) {
+            const clean = parsed.slides.filter(
+              (s: any, idx: number, arr: any[]) =>
+                s.image &&
+                !s.image.includes("hero_woman") &&
+                !s.image.includes("hero_slide_1") &&
+                !s.title?.includes("Woman In Golden Rings") &&
+                arr.findIndex((x: any) => x.image === s.image) === idx
+            );
+            if (clean.length > 0) {
+              setCarouselSlides(
+                clean.map((s: any, idx: number) => ({
+                  id: s.id || `admin-slide-${idx}`,
+                  title: s.title || s.alt || "Festive Top Deal",
+                  image: s.image,
+                  mobileImage: s.mobileImage || undefined,
+                  link: s.link || "/women",
+                  ctaText: "SHOP NOW",
+                }))
+              );
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    window.addEventListener("storage", handleSync);
+    window.addEventListener("zhaevaah_top_deals_updated", handleSync);
+    return () => {
+      window.removeEventListener("storage", handleSync);
+      window.removeEventListener("zhaevaah_top_deals_updated", handleSync);
+    };
   }, [dispatch]);
 
   // Featured coupon: prefer active festival-specific coupon with highest discount
@@ -241,8 +322,9 @@ export default function TopDealsPageContent() {
 
   useEffect(() => {
     const updateCountdown = () => {
-      if (featuredCoupon?.endDate) {
-        const diff = new Date(featuredCoupon.endDate).getTime() - Date.now();
+      const targetEndDate = adminTopDealsConfig?.endDate || featuredCoupon?.endDate;
+      if (targetEndDate) {
+        const diff = new Date(targetEndDate).getTime() - Date.now();
         if (diff > 0) {
           setTimeLeft({
             days: Math.floor(diff / (1000 * 60 * 60 * 24)),
@@ -264,9 +346,10 @@ export default function TopDealsPageContent() {
       });
     };
 
+    updateCountdown();
     const interval = setInterval(updateCountdown, 1000);
     return () => clearInterval(interval);
-  }, [featuredCoupon]);
+  }, [featuredCoupon, adminTopDealsConfig]);
 
   // Auto-cycle carousel every 5s if not paused
   useEffect(() => {
@@ -485,6 +568,7 @@ export default function TopDealsPageContent() {
         title: newSlideTitle.trim(),
         subtitle: newSlideSubtitle.trim() || undefined,
         image: newSlideImage.trim(),
+        mobileImage: newSlideMobileImage.trim() || undefined,
         link: newSlideLink.trim() || "/women",
         ctaText: newSlideCta.trim() || "SHOP NOW",
         badge: newSlideBadge.trim() || undefined,
@@ -561,27 +645,58 @@ export default function TopDealsPageContent() {
 
       {/* ── 1. Full-Screen Grand Carousel Banner with Centered "Ends In" Timing ── */}
       <section
-        className="relative w-full h-[62vh] sm:h-[68vh] md:h-[74vh] min-h-[500px] max-h-[720px] overflow-hidden select-none bg-[#120305]"
+        className="relative w-full h-[75vh] sm:h-[82vh] md:h-[88vh] lg:h-[92vh] min-h-[580px] sm:min-h-[640px] md:min-h-[720px] lg:min-h-[780px] max-h-[920px] overflow-hidden select-none bg-[#120305] -mt-16 md:-mt-[72px]"
         onMouseEnter={() => setIsCarouselPaused(true)}
         onMouseLeave={() => setIsCarouselPaused(false)}
         onTouchStart={handleCarouselTouchStart}
         onTouchMove={handleCarouselTouchMove}
         onTouchEnd={handleCarouselTouchEnd}
       >
-        {/* Full Screen Carousel Image Background */}
+        {/* Full Screen Carousel Image Background (Responsive: Mobile vs Desktop) */}
         <div className="absolute inset-0">
-          <Image
-            src={activeSlideData.image}
-            alt={activeSlideData.title}
-            fill
-            priority
-            className="object-cover object-center transition-all duration-700 ease-out"
-            sizes="100vw"
-          />
-        </div>
+          {activeSlideData.mobileImage && activeSlideData.mobileImage !== activeSlideData.image ? (
+            <>
+              {/* Small Screen / Mobile Screen Portrait Ratio */}
+              <div className="block md:hidden relative w-full h-full">
+                <Image
+                  src={activeSlideData.mobileImage}
+                  alt={activeSlideData.title}
+                  fill
+                  priority
+                  quality={95}
+                  unoptimized={Boolean(activeSlideData.mobileImage && (activeSlideData.mobileImage.startsWith("http://") || activeSlideData.mobileImage.startsWith("https://")))}
+                  className="object-cover object-center transition-all duration-700 ease-out"
+                  sizes="(max-width: 768px) 100vw, 1px"
+                />
+              </div>
 
-        {/* Subtle Bottom Vignette so Lower Bottom Timing is Perfectly Legible */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none" />
+              {/* Desktop / Large Screen Widescreen */}
+              <div className="hidden md:block relative w-full h-full">
+                <Image
+                  src={activeSlideData.image}
+                  alt={activeSlideData.title}
+                  fill
+                  priority
+                  quality={95}
+                  unoptimized={Boolean(activeSlideData.image && (activeSlideData.image.startsWith("http://") || activeSlideData.image.startsWith("https://")))}
+                  className="object-cover object-center transition-all duration-700 ease-out"
+                  sizes="(min-width: 769px) 100vw, 1px"
+                />
+              </div>
+            </>
+          ) : (
+            <Image
+              src={activeSlideData.image}
+              alt={activeSlideData.title}
+              fill
+              priority
+              quality={95}
+              unoptimized={Boolean(activeSlideData.image && (activeSlideData.image.startsWith("http://") || activeSlideData.image.startsWith("https://")))}
+              className="object-cover object-center transition-all duration-700 ease-out"
+              sizes="100vw"
+            />
+          )}
+        </div>
 
         {/* Clickable Full-Banner Link to Collection */}
         <Link
@@ -590,44 +705,46 @@ export default function TopDealsPageContent() {
           aria-label={activeSlideData.title || "Explore Deals"}
         />
 
-        {/* ── Lower Bottom Timing Countdown Only (No Middle Text or Buttons) ── */}
-        <div className="absolute bottom-9 sm:bottom-12 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 sm:gap-3 bg-black/60 backdrop-blur-md border border-[#E5C278]/40 px-4 sm:px-5 py-2 sm:py-2.5 rounded-full shadow-2xl pointer-events-auto">
-          <div className="flex items-center gap-1.5 text-[#E5C278] text-[10px] sm:text-xs font-montserrat font-bold tracking-widest uppercase">
-            <Clock className="w-3.5 h-3.5 animate-pulse text-[#E5C278]" />
-            <span>ENDS IN:</span>
-          </div>
+        {/* ── Responsive, Clean & Simple Countdown (No heavy gradients or glowing shadows) ── */}
+        {(adminTopDealsConfig?.enabled !== false) && (
+          <div className="absolute bottom-8 sm:bottom-10 md:bottom-12 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 sm:gap-2.5 bg-[#1C1208]/85 backdrop-blur-sm border border-white/15 px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full shadow-sm max-w-[calc(100vw-32px)] whitespace-nowrap pointer-events-auto">
+            <div className="flex items-center gap-1.5 text-[#B8933F] text-[10px] sm:text-xs font-semibold tracking-wider uppercase">
+              <Clock className="w-3.5 h-3.5 text-[#B8933F]" />
+              <span>ENDS IN:</span>
+            </div>
 
-          {/* Countdown Digits */}
-          <div className="flex items-center gap-1.5 sm:gap-2 font-mono text-white text-xs sm:text-sm font-semibold tracking-wider">
-            <div className="flex items-baseline gap-0.5">
-              <span className="font-bold text-sm sm:text-base text-white">
-                {String(timeLeft.days).padStart(2, "0")}
-              </span>
-              <span className="text-[10px] text-[#A89F95] uppercase">d</span>
-            </div>
-            <span className="text-[#E5C278] font-bold">:</span>
-            <div className="flex items-baseline gap-0.5">
-              <span className="font-bold text-sm sm:text-base text-white">
-                {String(timeLeft.hours).padStart(2, "0")}
-              </span>
-              <span className="text-[10px] text-[#A89F95] uppercase">h</span>
-            </div>
-            <span className="text-[#E5C278] font-bold">:</span>
-            <div className="flex items-baseline gap-0.5">
-              <span className="font-bold text-sm sm:text-base text-white">
-                {String(timeLeft.minutes).padStart(2, "0")}
-              </span>
-              <span className="text-[10px] text-[#A89F95] uppercase">m</span>
-            </div>
-            <span className="text-[#E5C278] font-bold">:</span>
-            <div className="flex items-baseline gap-0.5">
-              <span className="font-bold text-sm sm:text-base text-[#E5C278] animate-pulse">
-                {String(timeLeft.seconds).padStart(2, "0")}
-              </span>
-              <span className="text-[10px] text-[#A89F95] uppercase">s</span>
+            {/* Countdown Digits */}
+            <div className="flex items-center gap-1 sm:gap-1.5 font-mono text-white text-xs sm:text-sm font-medium tracking-wide">
+              <div className="flex items-baseline">
+                <span className="font-bold text-xs sm:text-sm text-white">
+                  {String(timeLeft.days).padStart(2, "0")}
+                </span>
+                <span className="text-[10px] text-white/60 uppercase ml-0.5">d</span>
+              </div>
+              <span className="text-white/40">:</span>
+              <div className="flex items-baseline">
+                <span className="font-bold text-xs sm:text-sm text-white">
+                  {String(timeLeft.hours).padStart(2, "0")}
+                </span>
+                <span className="text-[10px] text-white/60 uppercase ml-0.5">h</span>
+              </div>
+              <span className="text-white/40">:</span>
+              <div className="flex items-baseline">
+                <span className="font-bold text-xs sm:text-sm text-white">
+                  {String(timeLeft.minutes).padStart(2, "0")}
+                </span>
+                <span className="text-[10px] text-white/60 uppercase ml-0.5">m</span>
+              </div>
+              <span className="text-white/40">:</span>
+              <div className="flex items-baseline">
+                <span className="font-bold text-xs sm:text-sm text-white">
+                  {String(timeLeft.seconds).padStart(2, "0")}
+                </span>
+                <span className="text-[10px] text-white/60 uppercase ml-0.5">s</span>
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         {/* Floating Chevrons: Large, Transparent & Less Visible */}
         {carouselSlides.length > 1 && (
@@ -683,38 +800,17 @@ export default function TopDealsPageContent() {
         )}
       </section>
 
-      {/* ── Clean Luxury Trust Strip ── */}
-      <div className="w-full bg-[#180508] border-b border-[#3D141C] py-3.5 px-4 text-white/90">
-        <div className="max-w-[1360px] mx-auto flex flex-wrap items-center justify-center gap-6 sm:gap-10 text-[11px] sm:text-xs tracking-wider uppercase font-medium text-[#E5D7C3]">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#B8933F]" />
-            <span>100% BIS Hallmarked</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Truck className="w-4 h-4 text-[#B8933F]" />
-            <span>Armored Insured Delivery</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Coins className="w-4 h-4 text-[#B8933F]" />
-            <span>Complimentary 24K Gold Coin &gt; ₹50k</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <RotateCcw className="w-4 h-4 text-[#B8933F]" />
-            <span>15-Day Guaranteed Exchange</span>
-          </div>
-        </div>
-      </div>
 
       {/* ── 2. Dynamic Festival Coupon Codes Strip (Fetched from Backend Database) ── */}
       <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 mt-6 sm:mt-8 relative z-20 mb-8">
-        <div className="bg-white rounded-sm border border-[#EAE3D5] p-4 sm:p-5 shadow-lg">
+        <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#EAE3D5] p-5 sm:p-6 shadow-md">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-[#F0ECE5] pb-3 mb-3.5">
             <div className="flex items-center gap-2">
               <Tag className="w-4 h-4 text-[#B8933F]" />
               <h3 className="font-serif-luxury font-bold text-sm sm:text-base text-[#1C1208]">
-                Exclusive Privilege Vouchers from Backend
+                Exclusive Privilege Vouchers
               </h3>
-              <span className="text-[10px] font-bold bg-[#B8933F]/15 text-[#B8933F] px-2 py-0.5 rounded-full uppercase">
+              <span className="text-[10px] font-bold bg-[#B8933F]/15 text-[#B8933F] px-2.5 py-0.5 rounded-full uppercase">
                 {coupons.length} Active Codes
               </span>
             </div>
@@ -737,14 +833,14 @@ export default function TopDealsPageContent() {
               return (
                 <div
                   key={item.id || item.code}
-                  className="bg-[#FAF9F7] border border-[#EAE3D5] rounded-xs p-3.5 flex flex-col justify-between hover:border-[#B8933F] hover:shadow-xs transition-all group"
+                  className="bg-[#FAF9F7] border border-[#EAE3D5] rounded-xl sm:rounded-2xl p-4 flex flex-col justify-between hover:border-[#B8933F] hover:shadow-md transition-all group"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-1 mb-1.5">
-                      <span className="font-mono font-bold text-xs sm:text-sm text-[#1C1208] tracking-wider bg-white px-2 py-0.5 rounded-xs border border-[#DDD5C7] group-hover:border-[#B8933F] group-hover:text-[#B8933F] transition-colors">
+                    <div className="flex items-center justify-between gap-1 mb-2">
+                      <span className="font-mono font-bold text-xs sm:text-sm text-[#1C1208] tracking-wider bg-white px-2.5 py-1 rounded-lg border border-[#DDD5C7] group-hover:border-[#B8933F] group-hover:text-[#B8933F] transition-colors">
                         {item.code}
                       </span>
-                      <span className="text-[10px] font-bold text-[#B8933F] bg-[#B8933F]/10 px-1.5 py-0.5 rounded-xs">
+                      <span className="text-[10px] font-bold text-[#B8933F] bg-[#B8933F]/10 px-2 py-0.5 rounded-full">
                         {discountText}
                       </span>
                     </div>
@@ -796,7 +892,7 @@ export default function TopDealsPageContent() {
         <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 relative z-20 mb-8">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
             {[1, 2].map((i) => (
-              <div key={i} className="animate-pulse rounded-sm bg-white border border-[#EAE3D5] p-6 h-60 flex flex-col justify-between shadow-md">
+              <div key={i} className="animate-pulse rounded-2xl sm:rounded-3xl bg-white border border-[#EAE3D5] p-6 h-60 flex flex-col justify-between shadow-md">
                 <div className="space-y-3">
                   <div className="h-4 bg-[#EAE3D5] rounded w-1/4" />
                   <div className="h-6 bg-[#EAE3D5] rounded w-3/4" />
@@ -820,7 +916,7 @@ export default function TopDealsPageContent() {
               return (
                 <div
                   key={p.id || idx}
-                  className="relative overflow-hidden rounded-sm bg-white border border-[#EAE3D5] shadow-md group flex flex-col sm:flex-row"
+                  className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-white border border-[#EAE3D5] shadow-md group flex flex-col sm:flex-row"
                 >
                   <div className="relative w-full sm:w-1/2 aspect-[4/3] sm:aspect-auto min-h-[220px] bg-[#F5F2EB] overflow-hidden">
                     <Image
@@ -831,7 +927,7 @@ export default function TopDealsPageContent() {
                       className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                     />
                     {discountVal > 0 && (
-                      <span className="absolute top-3 left-3 bg-[#B8933F] text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs">
+                      <span className="absolute top-3 left-3 bg-[#B8933F] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-xs">
                         SAVE {discountVal}%
                       </span>
                     )}
@@ -842,7 +938,7 @@ export default function TopDealsPageContent() {
                         <span className="text-[10px] uppercase font-bold tracking-[0.2em] text-[#B8933F] block">
                           {tagCategory}
                         </span>
-                        <span className="text-[9px] uppercase font-bold bg-[#B8933F]/10 text-[#B8933F] px-1.5 py-0.5 rounded-xs">
+                        <span className="text-[9px] uppercase font-bold bg-[#B8933F]/10 text-[#B8933F] px-2 py-0.5 rounded-full">
                           {badgeLabel}
                         </span>
                       </div>
@@ -880,14 +976,11 @@ export default function TopDealsPageContent() {
         {/* Section Heading */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#EAE3D5] pb-5 mb-6">
           <div>
-            <span className="text-[10px] sm:text-xs uppercase font-bold tracking-[0.22em] text-[#B8933F] block mb-1">
-              ZHAEVAAH VAULT SELECTIONS
-            </span>
             <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#1C1208]">
-              All Top Deals &amp; Marked-Down Collections
+              Top Deals
             </h2>
             <p className="text-xs sm:text-sm text-[#767069] mt-1 font-light">
-              Showing <strong>{dealProducts.length} handcrafted pieces</strong> sorted by highest percentage discounts.
+              Showing <strong className="text-[#1C1208]">{dealProducts.length} handcrafted pieces</strong> sorted by highest percentage discounts.
             </p>
           </div>
 
@@ -897,7 +990,7 @@ export default function TopDealsPageContent() {
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="bg-white border border-[#DDD5C7] rounded-xs px-3 py-1.5 text-xs font-medium text-[#1C1208] focus:outline-none focus:border-[#B8933F] shadow-xs cursor-pointer"
+              className="bg-white border border-[#DDD5C7] rounded-full px-4 py-2 text-xs font-medium text-[#1C1208] focus:outline-none focus:border-[#B8933F] shadow-xs cursor-pointer"
             >
               <option value="discount">Biggest Discount First (%)</option>
               <option value="price-low">Price: Low to High</option>
@@ -940,7 +1033,7 @@ export default function TopDealsPageContent() {
         {isLoading || (isProductsLoading && allProductsFromStore.length === 0) ? (
           <ProductGridSkeleton count={8} cols={4} />
         ) : dealProducts.length === 0 ? (
-          <div className="bg-white border border-[#EAE3D5] rounded-xs p-12 text-center my-8">
+          <div className="bg-white border border-[#EAE3D5] rounded-2xl sm:rounded-3xl p-12 text-center my-8 shadow-xs">
             <Tag className="w-10 h-10 text-[#B8933F] mx-auto mb-3" />
             <h3 className="font-serif-luxury text-xl font-bold text-[#1C1208] mb-1">
               No deals match your selected filter
@@ -951,7 +1044,7 @@ export default function TopDealsPageContent() {
             <button
               type="button"
               onClick={() => setActiveTab("all")}
-              className="px-5 py-2.5 bg-[#B8933F] text-white text-xs font-semibold uppercase tracking-wider rounded-xs"
+              className="px-6 py-2.5 bg-[#B8933F] hover:bg-[#A37F35] text-white text-xs font-semibold uppercase tracking-wider rounded-full transition-colors"
             >
               View All Deals
             </button>
@@ -1037,7 +1130,7 @@ export default function TopDealsPageContent() {
                 a: "Any order containing jewellery with a net cart value of ₹50,000 or more automatically qualifies for our complimentary 24K BIS hallmarked gold coin. It is packaged securely inside your velvet presentation case.",
               },
               {
-                q: "Can I combine backend discount coupons with deal prices?",
+                q: "Can I combine privilege discount coupons with deal prices?",
                 a: "Yes! You can apply active coupon codes during checkout to receive an instant extra reduction on your order, stacked right on top of our existing vault discounts.",
               },
               {
@@ -1047,7 +1140,7 @@ export default function TopDealsPageContent() {
             ].map((faq, i) => (
               <details
                 key={i}
-                className="group bg-white border border-[#EAE3D5] rounded-xs p-4 sm:p-5 [&_summary::-webkit-details-marker]:hidden"
+                className="group bg-white border border-[#EAE3D5] rounded-2xl p-4 sm:p-5 [&_summary::-webkit-details-marker]:hidden"
               >
                 <summary className="flex items-center justify-between cursor-pointer list-none text-xs sm:text-sm font-semibold text-[#1C1208] group-hover:text-[#B8933F] transition-colors">
                   <span>{faq.q}</span>
@@ -1065,7 +1158,7 @@ export default function TopDealsPageContent() {
       {/* ── 8. ADMIN DEALS & COUPON MANAGEMENT MODAL ── */}
       {isAdminModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-sm border border-[#EAE3D5] shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden text-[#1C1208]">
+          <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#EAE3D5] shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden text-[#1C1208]">
             
             {/* Modal Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-[#EAE3D5] bg-[#FAF9F7]">
@@ -1125,7 +1218,7 @@ export default function TopDealsPageContent() {
                 <div className="space-y-8">
                   
                   {/* Create Coupon Form */}
-                  <form onSubmit={handleCreateCoupon} className="bg-[#FAF9F7] border border-[#EAE3D5] rounded-xs p-5">
+                  <form onSubmit={handleCreateCoupon} className="bg-[#FAF9F7] border border-[#EAE3D5] rounded-xl sm:rounded-2xl p-5">
                     <h4 className="font-serif-luxury font-bold text-base text-[#1C1208] mb-4 flex items-center gap-2">
                       <Tag className="w-4 h-4 text-[#B8933F]" />
                       <span>Create New Festival or General Coupon</span>
@@ -1144,7 +1237,7 @@ export default function TopDealsPageContent() {
                           value={newCouponCode}
                           onChange={(e) => setNewCouponCode(e.target.value.toUpperCase())}
                           placeholder="e.g. DIWALI25"
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs font-mono font-bold uppercase tracking-wider text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs font-mono font-bold uppercase tracking-wider text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         />
                       </div>
 
@@ -1159,7 +1252,7 @@ export default function TopDealsPageContent() {
                           value={newCouponTitle}
                           onChange={(e) => setNewCouponTitle(e.target.value)}
                           placeholder="e.g. Diwali Grand Solitaire Rush"
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         />
                       </div>
 
@@ -1171,7 +1264,7 @@ export default function TopDealsPageContent() {
                         <select
                           value={newCouponScope}
                           onChange={(e) => setNewCouponScope(e.target.value as "festival" | "general")}
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         >
                           <option value="festival">Festival Specific Coupon</option>
                           <option value="general">General Store Coupon</option>
@@ -1189,7 +1282,7 @@ export default function TopDealsPageContent() {
                             value={newCouponFestival}
                             onChange={(e) => setNewCouponFestival(e.target.value)}
                             placeholder="e.g. Diwali Festival of Lights, Akshaya Tritiya"
-                            className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                            className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                           />
                         </div>
                       )}
@@ -1202,7 +1295,7 @@ export default function TopDealsPageContent() {
                         <select
                           value={newCouponDiscountType}
                           onChange={(e) => setNewCouponDiscountType(e.target.value as "PERCENTAGE" | "FLAT")}
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         >
                           <option value="PERCENTAGE">Percentage Discount (%)</option>
                           <option value="FLAT">Flat Price Cut (₹)</option>
@@ -1221,7 +1314,7 @@ export default function TopDealsPageContent() {
                           value={newCouponDiscountValue}
                           onChange={(e) => setNewCouponDiscountValue(Number(e.target.value))}
                           placeholder={newCouponDiscountType === "PERCENTAGE" ? "20" : "2000"}
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         />
                       </div>
 
@@ -1236,7 +1329,7 @@ export default function TopDealsPageContent() {
                           value={newCouponMaxDiscount}
                           onChange={(e) => setNewCouponMaxDiscount(e.target.value)}
                           placeholder="e.g. 5000 (leaves blank for no cap)"
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         />
                       </div>
 
@@ -1251,7 +1344,7 @@ export default function TopDealsPageContent() {
                           value={newCouponMinOrder}
                           onChange={(e) => setNewCouponMinOrder(e.target.value)}
                           placeholder="e.g. 10000"
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         />
                       </div>
 
@@ -1266,7 +1359,7 @@ export default function TopDealsPageContent() {
                           value={newCouponUsageUser}
                           onChange={(e) => setNewCouponUsageUser(Number(e.target.value))}
                           placeholder="e.g. 1"
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         />
                       </div>
 
@@ -1281,7 +1374,7 @@ export default function TopDealsPageContent() {
                           value={newCouponUsageTotal}
                           onChange={(e) => setNewCouponUsageTotal(e.target.value)}
                           placeholder="e.g. 500"
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         />
                       </div>
 
@@ -1294,7 +1387,7 @@ export default function TopDealsPageContent() {
                           type="datetime-local"
                           value={newCouponEndDate}
                           onChange={(e) => setNewCouponEndDate(e.target.value)}
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         />
                       </div>
 
@@ -1308,7 +1401,7 @@ export default function TopDealsPageContent() {
                           value={newCouponBadge}
                           onChange={(e) => setNewCouponBadge(e.target.value)}
                           placeholder="e.g. Extra 20% OFF"
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         />
                       </div>
 
@@ -1324,7 +1417,7 @@ export default function TopDealsPageContent() {
                         value={newCouponDesc}
                         onChange={(e) => setNewCouponDesc(e.target.value)}
                         placeholder="e.g. Valid on all diamond solitaire rings and certified wedding bands"
-                        className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                        className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                       />
                     </div>
 
@@ -1345,7 +1438,7 @@ export default function TopDealsPageContent() {
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="px-6 py-2.5 bg-[#B8933F] hover:bg-[#D4AF37] text-white text-xs font-bold uppercase tracking-wider rounded-xs flex items-center gap-2 transition-all disabled:opacity-50"
+                      className="px-6 py-2.5 bg-[#B8933F] hover:bg-[#D4AF37] text-white text-xs font-bold uppercase tracking-wider rounded-full flex items-center gap-2 transition-all disabled:opacity-50"
                     >
                       <Plus className="w-4 h-4" />
                       <span>{isSubmitting ? "Creating..." : "Save & Activate Coupon"}</span>
@@ -1358,7 +1451,7 @@ export default function TopDealsPageContent() {
                       Active Store &amp; Festival Coupons ({coupons.length})
                     </h4>
 
-                    <div className="border border-[#EAE3D5] rounded-xs overflow-x-auto">
+                    <div className="border border-[#EAE3D5] rounded-xl overflow-x-auto shadow-xs">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
                           <tr className="bg-[#FAF9F7] border-b border-[#EAE3D5] text-[#767069] uppercase tracking-wider text-[10px]">
@@ -1382,7 +1475,7 @@ export default function TopDealsPageContent() {
                                 {c.title}
                               </td>
                               <td className="py-2.5 px-3">
-                                <span className="bg-[#B8933F]/10 text-[#B8933F] font-bold px-1.5 py-0.5 rounded-xs text-[10px]">
+                                <span className="bg-[#B8933F]/10 text-[#B8933F] font-bold px-2 py-0.5 rounded-full text-[10px]">
                                   {c.discountType === "PERCENTAGE" ? `${c.discountValue}%` : `₹${c.discountValue}`} OFF
                                 </span>
                                 {c.maxDiscountAmount && (
@@ -1396,11 +1489,11 @@ export default function TopDealsPageContent() {
                               </td>
                               <td className="py-2.5 px-3">
                                 {c.isFestivalSpecific ? (
-                                  <span className="text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-xs text-[10px] font-semibold">
+                                  <span className="text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full text-[10px] font-semibold">
                                     {c.festivalName || "Festival"}
                                   </span>
                                 ) : (
-                                  <span className="text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded-xs text-[10px]">
+                                  <span className="text-gray-600 bg-gray-100 px-2 py-0.5 rounded-full text-[10px]">
                                     General
                                   </span>
                                 )}
@@ -1446,7 +1539,7 @@ export default function TopDealsPageContent() {
                 <div className="space-y-8">
                   
                   {/* Create Carousel Slide Form */}
-                  <form onSubmit={handleCreateSlide} className="bg-[#FAF9F7] border border-[#EAE3D5] rounded-xs p-5">
+                  <form onSubmit={handleCreateSlide} className="bg-[#FAF9F7] border border-[#EAE3D5] rounded-xl sm:rounded-2xl p-5">
                     <h4 className="font-serif-luxury font-bold text-base text-[#1C1208] mb-4 flex items-center gap-2">
                       <Layers className="w-4 h-4 text-[#B8933F]" />
                       <span>Add New Top Deals Carousel Slide</span>
@@ -1465,7 +1558,7 @@ export default function TopDealsPageContent() {
                           value={newSlideTitle}
                           onChange={(e) => setNewSlideTitle(e.target.value)}
                           placeholder="e.g. Auspicious Dhanteras Solitaire Rush"
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         />
                       </div>
 
@@ -1479,7 +1572,7 @@ export default function TopDealsPageContent() {
                           value={newSlideSubtitle}
                           onChange={(e) => setNewSlideSubtitle(e.target.value)}
                           placeholder="e.g. Up to 40% Off on Certified Solitaires + Free Gold Coin"
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         />
                       </div>
 
@@ -1493,7 +1586,7 @@ export default function TopDealsPageContent() {
                           value={newSlideBadge}
                           onChange={(e) => setNewSlideBadge(e.target.value)}
                           placeholder="e.g. LIMITED EDITION"
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         />
                       </div>
 
@@ -1507,7 +1600,7 @@ export default function TopDealsPageContent() {
                           value={newSlideDiscount}
                           onChange={(e) => setNewSlideDiscount(e.target.value)}
                           placeholder="e.g. UP TO 40% OFF"
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         />
                       </div>
 
@@ -1521,7 +1614,7 @@ export default function TopDealsPageContent() {
                           value={newSlideCta}
                           onChange={(e) => setNewSlideCta(e.target.value)}
                           placeholder="e.g. SHOP NOW"
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         />
                       </div>
 
@@ -1535,7 +1628,7 @@ export default function TopDealsPageContent() {
                           value={newSlideLink}
                           onChange={(e) => setNewSlideLink(e.target.value)}
                           placeholder="e.g. /women or /men"
-                          className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                          className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
                         />
                       </div>
 
@@ -1552,7 +1645,7 @@ export default function TopDealsPageContent() {
                         value={newSlideImage}
                         onChange={(e) => setNewSlideImage(e.target.value)}
                         placeholder="Image URL or choose a preset below"
-                        className="w-full bg-white border border-[#DDD5C7] rounded-xs px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none mb-2"
+                        className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none mb-2"
                       />
 
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -1562,7 +1655,7 @@ export default function TopDealsPageContent() {
                             key={preset.url}
                             type="button"
                             onClick={() => setNewSlideImage(preset.url)}
-                            className={`px-2 py-1 rounded-xs border text-[10px] font-medium transition-colors ${
+                            className={`px-2.5 py-1 rounded-full border text-[10px] font-medium transition-colors ${
                               newSlideImage === preset.url
                                 ? "bg-[#B8933F] text-white border-[#B8933F]"
                                 : "bg-white text-[#554E46] border-[#DDD5C7] hover:border-[#B8933F]"
@@ -1574,10 +1667,27 @@ export default function TopDealsPageContent() {
                       </div>
                     </div>
 
+                    {/* Mobile Phone Image URL (Small Screen Portrait) */}
+                    <div className="mb-4">
+                      <label className="block text-xs font-semibold text-[#1C1208] mb-1">
+                        Mobile Phone Image URL (Small Screen 3:4 Portrait, Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={newSlideMobileImage}
+                        onChange={(e) => setNewSlideMobileImage(e.target.value)}
+                        placeholder="Vertical portrait image URL for mobile devices (3:4 or 9:16)"
+                        className="w-full bg-white border border-[#DDD5C7] rounded-lg px-3 py-2 text-xs text-[#1C1208] focus:border-[#B8933F] focus:outline-none"
+                      />
+                      <span className="text-[10px] text-[#767069] mt-0.5 block">
+                        Shown automatically on mobile devices (&lt; 768px). Falls back to desktop image if left empty.
+                      </span>
+                    </div>
+
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="px-6 py-2.5 bg-[#B8933F] hover:bg-[#D4AF37] text-white text-xs font-bold uppercase tracking-wider rounded-xs flex items-center gap-2 transition-all disabled:opacity-50"
+                      className="px-6 py-2.5 bg-[#B8933F] hover:bg-[#D4AF37] text-white text-xs font-bold uppercase tracking-wider rounded-full flex items-center gap-2 transition-all disabled:opacity-50"
                     >
                       <Plus className="w-4 h-4" />
                       <span>{isSubmitting ? "Adding Slide..." : "Add Slide to Carousel"}</span>
@@ -1594,10 +1704,10 @@ export default function TopDealsPageContent() {
                       {carouselSlides.map((slide, idx) => (
                         <div
                           key={slide.id || idx}
-                          className="bg-[#FAF9F7] border border-[#EAE3D5] rounded-xs p-3.5 flex flex-col justify-between"
+                          className="bg-[#FAF9F7] border border-[#EAE3D5] rounded-xl sm:rounded-2xl p-4 flex flex-col justify-between shadow-xs"
                         >
                           <div className="flex items-start gap-3 mb-2">
-                            <div className="relative w-20 h-16 rounded-xs overflow-hidden flex-shrink-0 bg-black/10">
+                            <div className="relative w-20 h-16 rounded-lg overflow-hidden flex-shrink-0 bg-black/10">
                               <Image
                                 src={slide.image}
                                 alt={slide.title}
@@ -1606,8 +1716,13 @@ export default function TopDealsPageContent() {
                               />
                             </div>
                             <div className="flex-1 min-w-0">
-                              <span className="text-[9px] uppercase font-bold text-[#B8933F] block">
-                                Slide #{idx + 1} • {slide.badge || "PROMO"}
+                              <span className="text-[9px] uppercase font-bold text-[#B8933F] flex items-center gap-1">
+                                <span>Slide #{idx + 1} • {slide.badge || "PROMO"}</span>
+                                {slide.mobileImage && (
+                                  <span className="text-[8px] bg-[#B8933F]/15 text-[#8C6D23] px-1.5 py-0.5 rounded-full font-semibold lowercase">
+                                    mobile ready
+                                  </span>
+                                )}
                               </span>
                               <h5 className="font-serif-luxury font-bold text-xs text-[#1C1208] truncate">
                                 {slide.title}
@@ -1651,7 +1766,7 @@ export default function TopDealsPageContent() {
               <button
                 type="button"
                 onClick={() => setIsAdminModalOpen(false)}
-                className="px-4 py-1.5 bg-[#1C1208] text-white text-xs font-semibold rounded-xs uppercase tracking-wider"
+                className="px-5 py-2 bg-[#1C1208] text-white text-xs font-semibold rounded-full uppercase tracking-wider hover:bg-[#332415] transition-colors"
               >
                 Close
               </button>

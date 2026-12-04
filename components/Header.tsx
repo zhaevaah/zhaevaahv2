@@ -61,10 +61,8 @@ export default function Header() {
       <header
         className={`w-full z-40 transition-all duration-300 ${
           isScrolled
-            ? "sticky top-0 bg-white shadow-xs border-b border-[#eae6de]/80"
-            : isHomePage
-            ? "sticky top-0 bg-transparent border-transparent"
-            : "sticky top-0 bg-white/95 backdrop-blur-sm border-b border-[#f0ece5]"
+            ? "sticky top-0 bg-white/95 backdrop-blur-md shadow-xs border-b border-[#eae6de]/80"
+            : "sticky top-0 bg-transparent border-transparent"
         }`}
       >
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8">

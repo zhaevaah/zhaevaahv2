@@ -5,11 +5,13 @@ import React, { useId } from "react";
 interface PaymentMethodsStripProps {
   className?: string;
   compact?: boolean;
+  showMore?: boolean;
 }
 
 export default function PaymentMethodsStrip({
   className = "",
   compact = false,
+  showMore = false,
 }: PaymentMethodsStripProps) {
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -21,12 +23,12 @@ export default function PaymentMethodsStrip({
 
   return (
     <div
-      className={`rounded-xl border border-slate-200/90 bg-slate-50/70 p-2 sm:p-2.5 flex items-center justify-between gap-1.5 sm:gap-2 w-full max-w-full overflow-hidden select-none ${className}`}
+      className={`bg-transparent border-0 p-0 flex items-center gap-2 sm:gap-2.5 w-auto max-w-full overflow-hidden select-none ${className}`}
     >
       {/* UPI */}
       <div
         title="UPI (Unified Payments Interface)"
-        className={`${iconSizeClass} rounded-full bg-white border border-slate-200/90 flex items-center justify-center shadow-xs shrink-0 overflow-hidden p-1 hover:scale-105 transition-transform`}
+        className={`${iconSizeClass} rounded-full bg-white border border-[#EAE3D5] flex items-center justify-center shadow-2xs shrink-0 overflow-hidden p-1 hover:scale-105 transition-transform`}
       >
         <svg viewBox="0 0 1024 466" className="w-full h-auto" xmlns="http://www.w3.org/2000/svg">
           <path
@@ -45,7 +47,7 @@ export default function PaymentMethodsStrip({
       {/* PhonePe */}
       <div
         title="PhonePe"
-        className={`${iconSizeClass} rounded-full bg-white border border-slate-200/90 flex items-center justify-center shadow-xs shrink-0 overflow-hidden hover:scale-105 transition-transform`}
+        className={`${iconSizeClass} rounded-full bg-white border border-[#EAE3D5] flex items-center justify-center shadow-2xs shrink-0 overflow-hidden hover:scale-105 transition-transform`}
       >
         <svg viewBox="195 245 275 275" className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
           <defs>
@@ -69,7 +71,7 @@ export default function PaymentMethodsStrip({
       {/* Paytm */}
       <div
         title="Paytm"
-        className={`${iconSizeClass} rounded-full bg-white border border-slate-200/90 flex items-center justify-center shadow-xs shrink-0 overflow-hidden px-1 hover:scale-105 transition-transform`}
+        className={`${iconSizeClass} rounded-full bg-white border border-[#EAE3D5] flex items-center justify-center shadow-2xs shrink-0 overflow-hidden px-1 hover:scale-105 transition-transform`}
       >
         <svg viewBox="-164 191.6 512 193" className="w-full h-auto" xmlns="http://www.w3.org/2000/svg">
           <path
@@ -90,7 +92,7 @@ export default function PaymentMethodsStrip({
       {/* Google Pay */}
       <div
         title="Google Pay"
-        className={`${iconSizeClass} rounded-full bg-white border border-slate-200/90 flex items-center justify-center shadow-xs shrink-0 overflow-hidden p-1.5 hover:scale-105 transition-transform`}
+        className={`${iconSizeClass} rounded-full bg-white border border-[#EAE3D5] flex items-center justify-center shadow-2xs shrink-0 overflow-hidden p-1.5 hover:scale-105 transition-transform`}
       >
         <svg viewBox="0 0 48 48" className="w-full h-full" fill="none">
           <path
@@ -115,7 +117,7 @@ export default function PaymentMethodsStrip({
       {/* Visa Card */}
       <div
         title="Visa Card"
-        className={`${iconSizeClass} rounded-full bg-white border border-slate-200/90 flex items-center justify-center shadow-xs shrink-0 overflow-hidden hover:scale-105 transition-transform`}
+        className={`${iconSizeClass} rounded-full bg-white border border-[#EAE3D5] flex items-center justify-center shadow-2xs shrink-0 overflow-hidden hover:scale-105 transition-transform`}
       >
         <svg viewBox="0 800 4335 2800" className="w-full h-auto" xmlns="http://www.w3.org/2000/svg">
           <defs>
@@ -172,7 +174,7 @@ export default function PaymentMethodsStrip({
       {/* NetBanking / Bank */}
       <div
         title="Net Banking (All 50+ Banks)"
-        className={`${iconSizeClass} rounded-full bg-white border border-slate-200/90 flex items-center justify-center shadow-xs shrink-0 overflow-hidden p-1.5 hover:scale-105 transition-transform`}
+        className={`${iconSizeClass} rounded-full bg-white border border-[#EAE3D5] flex items-center justify-center shadow-2xs shrink-0 overflow-hidden p-1.5 hover:scale-105 transition-transform`}
       >
         <svg viewBox="0 0 98 98" className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
           <rect width="94.04" height="4.81" x="2.25" y="92.19" fill="#0f172a" />
@@ -206,22 +208,24 @@ export default function PaymentMethodsStrip({
         </svg>
       </div>
 
-      {/* More ∨ */}
-      <div
-        title="50+ NetBanking, Wallets & EMI options"
-        className="flex items-center gap-0.5 shrink-0 text-xs font-semibold text-slate-500 cursor-pointer pl-1 hover:text-[#B8933F] transition-colors"
-      >
-        <span>More</span>
-        <svg
-          className="w-3.5 h-3.5 text-slate-400"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth={2.5}
+      {/* More ∨ (optional) */}
+      {showMore && (
+        <div
+          title="50+ NetBanking, Wallets & EMI options"
+          className="flex items-center gap-0.5 shrink-0 text-xs font-semibold text-slate-500 cursor-pointer pl-1 hover:text-[#B8933F] transition-colors"
         >
-          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-        </svg>
-      </div>
+          <span>More</span>
+          <svg
+            className="w-3.5 h-3.5 text-slate-400"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.5}
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </div>
+      )}
     </div>
   );
 }

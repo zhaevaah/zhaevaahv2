@@ -5,9 +5,6 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   Star,
-  ShieldCheck,
-  Coins,
-  Truck,
   Flame,
   ChevronUp,
   ChevronDown,
@@ -34,12 +31,23 @@ export default function ProductDetailView({
   useEffect(() => {
     if (!product) return;
     try {
-      const saved =
-        localStorage.getItem(`zhaevaah_product_override_${product.id}`) ||
-        localStorage.getItem(`zhaevaah_product_override_${product.slug}`);
+      const idKey = `zhaevaah_product_override_${product.id}`;
+      const slugKey = product.slug ? `zhaevaah_product_override_${product.slug}` : "";
+      const saved = localStorage.getItem(idKey) || (slugKey ? localStorage.getItem(slugKey) : null);
       if (saved) {
         const parsed = JSON.parse(saved);
-        setProductData(parsed);
+        const hasDummy =
+          parsed.primaryImage?.includes("/images/product_") ||
+          parsed.primaryImage?.includes("ZhaevaahHero") ||
+          (Array.isArray(parsed.galleryImages) && parsed.galleryImages.some((img: string) => img?.includes("/images/product_"))) ||
+          (Array.isArray(parsed.additionalImages) && parsed.additionalImages.some((img: string) => img?.includes("/images/product_")));
+        
+        if (hasDummy) {
+          localStorage.removeItem(idKey);
+          if (slugKey) localStorage.removeItem(slugKey);
+        } else {
+          setProductData(parsed);
+        }
       }
     } catch {}
   }, [product?.id, product?.slug]);
@@ -47,6 +55,32 @@ export default function ProductDetailView({
   if (!product) return null;
 
   const p = { ...product, ...productData };
+
+  // Always collect genuine stored images from MongoDB Atlas backend, excluding any dummy mock placeholders
+  const rawGalleryList = [
+    product.primaryImage,
+    product.hoverImage,
+    ...(Array.isArray(product.galleryImages) ? product.galleryImages : []),
+    ...(Array.isArray(product.additionalImages) ? product.additionalImages : []),
+    ...(Array.isArray(productData.galleryImages) ? productData.galleryImages : []),
+    ...(Array.isArray(productData.additionalImages) ? productData.additionalImages : []),
+  ];
+
+  const gallery = Array.from(
+    new Set(
+      rawGalleryList.filter(
+        (img): img is string =>
+          typeof img === "string" &&
+          img.trim().length > 0 &&
+          !img.includes("/images/product_") &&
+          !img.includes("ZhaevaahHero")
+      )
+    )
+  );
+
+  if (gallery.length === 0 && product.primaryImage) {
+    gallery.push(product.primaryImage);
+  }
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedPurity, setSelectedPurity] = useState(
@@ -66,7 +100,6 @@ export default function ProductDetailView({
   const [quantity, setQuantity] = useState(1);
 
   const wishlisted = isInWishlist(p.id);
-  const gallery = p.galleryImages?.length ? p.galleryImages : (p.additionalImages?.length ? p.additionalImages : [p.primaryImage]);
   const stockCount = p.stock !== undefined ? p.stock : getProductStock(p);
 
   const variantConfig = p.variantConfig || {
@@ -142,7 +175,9 @@ export default function ProductDetailView({
                         src={img}
                         alt={`${product.title} thumbnail ${idx + 1}`}
                         fill
-                        sizes="56px"
+                        sizes="64px"
+                        loading="lazy"
+                        quality={80}
                         className="object-contain p-1"
                       />
                     </button>
@@ -172,28 +207,13 @@ export default function ProductDetailView({
                     alt={product.title}
                     fill
                     sizes="(max-width: 1024px) 100vw, 45vw"
+                    quality={90}
                     className="object-contain transition-transform duration-500 ease-out group-hover:scale-108"
                     priority
                   />
                 </div>
               </div>
 
-            </div>
-
-            {/* Value Propositions Strip (Matching Reference Image 1) */}
-            <div className="mt-6 grid grid-cols-3 border border-[#EAE3D5] rounded-xs divide-x divide-[#EAE3D5] py-3.5 px-2 bg-[#FAF8F5] text-center">
-              <div className="flex items-center justify-center gap-2 text-xs font-medium text-[#1C1208]">
-                <ShieldCheck className="w-4 h-4 text-[#B8933F] flex-shrink-0" />
-                <span className="truncate">101% Original</span>
-              </div>
-              <div className="flex items-center justify-center gap-2 text-xs font-medium text-[#1C1208]">
-                <Coins className="w-4 h-4 text-[#B8933F] flex-shrink-0" />
-                <span className="truncate">Lowest Price</span>
-              </div>
-              <div className="flex items-center justify-center gap-2 text-xs font-medium text-[#1C1208]">
-                <Truck className="w-4 h-4 text-[#B8933F] flex-shrink-0" />
-                <span className="truncate">Free Shipping</span>
-              </div>
             </div>
           </div>
 

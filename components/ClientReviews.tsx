@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import Image from "next/image";
 import {
   Star,
@@ -9,20 +9,22 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { apiGetTestimonials } from "../lib/api";
 
 export interface CustomerStory {
-  id: number;
+  id: number | string;
   headline: string;
   quote: string;
   name: string;
   role: string;
   avatar: string;
+  mediaType?: "image" | "video" | string;
   mediaImage: string;
   videoUrl?: string;
   rating?: number;
 }
 
-const STORIES: CustomerStory[] = [
+const DEFAULT_STORIES: CustomerStory[] = [
   {
     id: 1,
     headline: "100% Certified Fire & Fit",
@@ -31,6 +33,7 @@ const STORIES: CustomerStory[] = [
     name: "Pooja Hegde",
     role: "Patron • Mumbai",
     avatar: "/images/avatar_augusta.jpg",
+    mediaType: "video",
     mediaImage: "/images/auth_model_1.jpg",
     videoUrl:
       "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
@@ -44,7 +47,9 @@ const STORIES: CustomerStory[] = [
     name: "Ananya Sharma",
     role: "Bridal Patron • New Delhi",
     avatar: "/images/avatar_donald.jpg",
-    mediaImage: "/images/hero_woman_hd.jpg",
+    mediaType: "video",
+    mediaImage:
+      "https://ik.imagekit.io/itsgcsspk/zhaevaah/banners/IMG_5854_1795906544899_wo2nz_JCeg_zaLQ.webp",
     videoUrl:
       "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
     rating: 5,
@@ -57,6 +62,7 @@ const STORIES: CustomerStory[] = [
     name: "Vikramaditya Singhania",
     role: "Patron • Bengaluru",
     avatar: "/images/avatar_john.jpg",
+    mediaType: "video",
     mediaImage: "/images/bracelet_hotsell_banner.jpg",
     videoUrl:
       "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyBlazes.mp4",
@@ -70,7 +76,9 @@ const STORIES: CustomerStory[] = [
     name: "Meera Nambiar",
     role: "Patron • Chennai",
     avatar: "/images/avatar_augusta.jpg",
-    mediaImage: "/images/collection.webp",
+    mediaType: "video",
+    mediaImage:
+      "https://ik.imagekit.io/itsgcsspk/zhaevaah/banners/IMG_5874_1795908720465_7zy9m_Qc9gYiY2H.webp",
     videoUrl:
       "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4",
     rating: 5,
@@ -83,25 +91,78 @@ const STORIES: CustomerStory[] = [
     name: "Devendra & Sunita Roy",
     role: "Patron • Kolkata",
     avatar: "/images/avatar_donald.jpg",
-    mediaImage: "/images/drop_cut_blue_banner.jpg",
+    mediaType: "video",
+    mediaImage:
+      "https://ik.imagekit.io/itsgcsspk/zhaevaah/categories/Gemini_Generated_Image_6u7t6t6u7t6t6u7t_1796003454789_jr1um_hmqUqL9Hf.webp",
     videoUrl:
       "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
     rating: 5,
   },
 ];
 
-// Tripled list allows seamless circular sliding without wrap-around teleportation artifacts
-const TRIPLED_STORIES = [
-  ...STORIES.map((s) => ({ ...s, cloneKey: `prev-${s.id}` })),
-  ...STORIES.map((s) => ({ ...s, cloneKey: `main-${s.id}` })),
-  ...STORIES.map((s) => ({ ...s, cloneKey: `next-${s.id}` })),
-];
-
 export default function ClientReviews() {
-  const [virtualIndex, setVirtualIndex] = useState(5); // base index 5 is STORIES[0] in main block
+  const [stories, setStories] = useState<CustomerStory[]>(DEFAULT_STORIES);
+  const total = Math.max(1, stories.length);
+  const [virtualIndex, setVirtualIndex] = useState(stories.length);
   const [isTransitioning, setIsTransitioning] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
+
+  // Load live testimonials from backend & local storage
+  const loadTestimonials = useCallback(async () => {
+    try {
+      const saved = localStorage.getItem("zhaevaah_custom_testimonials");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setStories(parsed);
+        }
+      }
+    } catch {}
+
+    try {
+      const res = await apiGetTestimonials();
+      if (res?.success && Array.isArray(res.testimonials) && res.testimonials.length > 0) {
+        const mapped: CustomerStory[] = res.testimonials.map((t: any, idx: number) => ({
+          id: t.id || idx + 1,
+          name: t.name,
+          role: t.role || "Patron",
+          avatar: t.avatar || "/images/avatar_augusta.jpg",
+          headline: t.headline || "",
+          quote: t.quote,
+          rating: t.rating || 5,
+          mediaType: t.mediaType || (t.videoUrl ? "video" : "image"),
+          mediaImage: t.mediaImage || "/images/auth_model_1.jpg",
+          videoUrl: t.videoUrl || "",
+        }));
+        setStories(mapped);
+      }
+    } catch (err) {
+      console.warn("[ClientReviews] Failed to fetch testimonials from backend:", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadTestimonials();
+    window.addEventListener("zhaevaah-testimonials-updated", loadTestimonials);
+    return () => {
+      window.removeEventListener("zhaevaah-testimonials-updated", loadTestimonials);
+    };
+  }, [loadTestimonials]);
+
+  // Tripled list allows seamless circular sliding without wrap-around teleportation artifacts
+  const tripledStories = useMemo(() => {
+    if (stories.length === 0) return [];
+    return [
+      ...stories.map((s, idx) => ({ ...s, cloneKey: `prev-${s.id || idx}` })),
+      ...stories.map((s, idx) => ({ ...s, cloneKey: `main-${s.id || idx}` })),
+      ...stories.map((s, idx) => ({ ...s, cloneKey: `next-${s.id || idx}` })),
+    ];
+  }, [stories]);
+
+  useEffect(() => {
+    setVirtualIndex(stories.length);
+  }, [stories.length]);
 
   // Mobile Touch Swipe Handlers
   const touchStartX = useRef<number | null>(null);
@@ -130,7 +191,6 @@ export default function ClientReviews() {
   const autoPlayRef = useRef<NodeJS.Timeout | null>(null);
   const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
 
-  const total = STORIES.length;
   const activeStoryIndex = ((virtualIndex % total) + total) % total;
 
   const nextSlide = useCallback(() => {
@@ -149,12 +209,13 @@ export default function ClientReviews() {
     setVirtualIndex((prev) => prev + diff);
   };
 
-  // Seamless invisible boundary normalization: keeps virtualIndex in [5..9]
+  // Seamless invisible boundary normalization: keeps virtualIndex in [total..total*2-1]
   useEffect(() => {
-    if (virtualIndex >= 10 || virtualIndex < 5) {
+    if (total <= 0) return;
+    if (virtualIndex >= total * 2 || virtualIndex < total) {
       const timer = setTimeout(() => {
         setIsTransitioning(false);
-        const normalized = ((virtualIndex % total) + total) % total + 5;
+        const normalized = (((virtualIndex % total) + total) % total) + total;
         setVirtualIndex(normalized);
 
         // Re-enable smooth transition for subsequent user or auto actions
@@ -219,9 +280,7 @@ export default function ClientReviews() {
         
         {/* ── Section Header (Simple & Clean) ── */}
         <div className="text-center max-w-3xl mx-auto mb-8 sm:mb-12 px-2">
-          <span className="text-[11px] sm:text-xs font-semibold tracking-[0.25em] uppercase text-[#B8933F] block mb-1.5 font-montserrat">
-            CUSTOMER DIARIES
-          </span>
+       
           <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-[42px] font-bold tracking-tight text-[#1C1208] leading-tight font-serif-luxury">
             Customer Diaries — Real Customer Stories
           </h2>
@@ -263,7 +322,7 @@ export default function ClientReviews() {
 
           {/* ── Carousel Track: Continuous unidirectional gliding without teleport jumps ── */}
           <div className="relative w-full flex items-center justify-center h-full">
-            {TRIPLED_STORIES.map((story, idx) => {
+            {tripledStories.map((story, idx) => {
               const diff = idx - virtualIndex;
               const absDiff = Math.abs(diff);
 
@@ -367,7 +426,7 @@ export default function ClientReviews() {
                     width,
                     height,
                   }}
-                  className={`absolute top-1/2 left-1/2 rounded-[28px] sm:rounded-[36px] bg-white border border-[#EAE3D5] shadow-2xl overflow-hidden cursor-pointer ${
+                  className={`absolute top-1/2 left-1/2 rounded-[28px] sm:rounded-[36px] bg-white border border-[#EAE3D5] shadow-none sm:shadow-2xl overflow-hidden cursor-pointer ${
                     diff !== 0 ? "hidden sm:block" : "block"
                   } ${
                     isTransitioning
@@ -515,7 +574,7 @@ export default function ClientReviews() {
 
           {/* Dots Indicator */}
           <div className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#DDD5C7] rounded-full shadow-xs">
-            {STORIES.map((_, i) => (
+            {stories.map((_, i) => (
               <button
                 key={i}
                 type="button"

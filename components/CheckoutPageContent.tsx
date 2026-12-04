@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -17,6 +17,8 @@ import {
   ShoppingBag,
   FileText,
   BadgeCheck,
+  Ticket,
+  AlertCircle,
 } from "lucide-react";
 import { useStore } from "../context/StoreContext";
 import { apiPlaceOrder, apiGetAddresses, apiValidateCoupon } from "../lib/api";
@@ -106,47 +108,91 @@ export default function CheckoutPageContent() {
     loadSavedAddress();
   }, [isLoggedIn]);
 
-  // Coupon state
+  // Coupon state with backend validation
   const [couponCode, setCouponCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
+  const [appliedCouponData, setAppliedCouponData] = useState<{
+    id?: string;
+    code: string;
+    title: string;
+    discountType: "PERCENTAGE" | "FLAT";
+    discountValue: number;
+    discountAmount: number;
+    badge?: string;
+    festivalName?: string;
+  } | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
 
-  const discountRate =
-    appliedCoupon === "GET20OFF" || appliedCoupon === "DIWALI20"
-      ? 0.2
-      : appliedCoupon === "FESTIVEGOLD" || appliedCoupon === "ZHAEVAAH10"
-      ? 0.1
-      : 0;
-
-  const discountAmount = Math.round(cartTotal * discountRate);
+  const discountAmount = appliedCouponData ? appliedCouponData.discountAmount : 0;
   const finalTotal = Math.max(0, cartTotal - discountAmount);
+
+  // Recalculate discount if cart total changes while a coupon is applied
+  useEffect(() => {
+    if (appliedCoupon && cartTotal > 0) {
+      apiValidateCoupon(appliedCoupon, cartTotal)
+        .then((res: any) => {
+          if (res?.success && res.discountAmount !== undefined) {
+            setAppliedCouponData((prev) =>
+              prev ? { ...prev, discountAmount: Number(res.discountAmount) || 0 } : null
+            );
+            setCouponError(null);
+          } else {
+            // Minimum order not met anymore or coupon invalidated
+            setAppliedCoupon(null);
+            setAppliedCouponData(null);
+            setCouponError(res?.message || "Coupon removed: Minimum order requirements not met.");
+          }
+        })
+        .catch(() => {});
+    }
+  }, [cartTotal, appliedCoupon]);
 
   const handleApplyCoupon = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const cleanCode = couponCode.trim().toUpperCase();
     if (!cleanCode) return;
 
-    if (cleanCode === "GET20OFF" || cleanCode === "DIWALI20") {
-      setAppliedCoupon(cleanCode);
-      showToast(`Coupon ${cleanCode} applied! 20% discount granted.`);
-      return;
-    }
-    if (cleanCode === "FESTIVEGOLD" || cleanCode === "ZHAEVAAH10") {
-      setAppliedCoupon(cleanCode);
-      showToast(`Coupon ${cleanCode} applied! Special privilege discount granted.`);
-      return;
-    }
+    setIsValidatingCoupon(true);
+    setCouponError(null);
 
     try {
-      const res = await apiValidateCoupon(cleanCode, cartTotal);
-      if (res.success && res.coupon) {
+      const res: any = await apiValidateCoupon(cleanCode, cartTotal);
+      if (res?.success && res.coupon) {
+        const calculatedDiscount = Number(res.discountAmount) || 0;
         setAppliedCoupon(cleanCode);
-        showToast(`Coupon ${cleanCode} applied successfully!`);
+        setAppliedCouponData({
+          id: res.coupon.id,
+          code: cleanCode,
+          title: res.coupon.title,
+          discountType: res.coupon.discountType,
+          discountValue: res.coupon.discountValue,
+          discountAmount: calculatedDiscount,
+          badge: res.coupon.badge,
+          festivalName: res.coupon.festivalName,
+        });
+        showToast(
+          res.message ||
+            `Coupon ${cleanCode} applied! You saved ₹${calculatedDiscount.toLocaleString("en-IN")}.`
+        );
       } else {
-        alert(res.message || "Invalid coupon code. Try entering GET20OFF or FESTIVEGOLD.");
+        setCouponError(
+          res?.message || `Coupon "${cleanCode}" could not be applied. Check order minimum or expiry.`
+        );
       }
-    } catch {
-      alert("Invalid coupon code. Try entering GET20OFF or FESTIVEGOLD.");
+    } catch (err: any) {
+      setCouponError(err.message || "Failed to validate coupon code with server.");
+    } finally {
+      setIsValidatingCoupon(false);
     }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setAppliedCouponData(null);
+    setCouponCode("");
+    setCouponError(null);
+    showToast("Coupon removed.");
   };
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
@@ -313,29 +359,77 @@ export default function CheckoutPageContent() {
         ))}
       </div>
 
-      {/* Coupon Input Box */}
-      <div className="pt-3 border-t border-[#EAE3D5] flex gap-2">
-        <input
-          type="text"
-          placeholder="Discount code (try GET20OFF)"
-          value={couponCode}
-          onChange={(e) => setCouponCode(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              handleApplyCoupon();
-            }
-          }}
-          className="flex-1 px-3.5 py-2.5 bg-[#FAF9F7] border border-[#DDD5C7] rounded-xl text-xs text-[#1C1208] placeholder:text-[#999] focus:outline-none focus:border-[#B8933F]"
-        />
-        <button
-          type="button"
-          onClick={() => handleApplyCoupon()}
-          className="px-4 sm:px-5 py-2.5 bg-[#1C1208] hover:bg-[#B8933F] text-white text-xs uppercase font-medium tracking-wider rounded-xl transition-colors whitespace-nowrap cursor-pointer active:scale-95"
-        >
-          Apply
-        </button>
-      </div>
+      {/* Coupon Input or Applied Card */}
+      {appliedCoupon ? (
+        <div className="pt-3 border-t border-[#EAE3D5]">
+          <div className="flex items-center justify-between p-3 bg-emerald-50/90 border border-emerald-200 rounded-xl">
+            <div className="flex items-center gap-2.5">
+              <div className="w-7 h-7 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
+                <CheckCircle2 className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono font-bold text-xs text-emerald-900 tracking-wider">
+                    {appliedCoupon}
+                  </span>
+                  {appliedCouponData?.badge && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 bg-emerald-200 text-emerald-900 rounded-md">
+                      {appliedCouponData.badge}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-emerald-700">
+                  {appliedCouponData?.title || "Privilege coupon applied"}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleRemoveCoupon}
+              className="text-xs font-semibold text-red-600 hover:text-red-800 hover:underline px-2 py-1 cursor-pointer"
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="pt-3 border-t border-[#EAE3D5] space-y-2">
+          <div className="flex gap-2">
+            <input
+              type="text"
+              placeholder="Discount code (e.g. DIWALI20, FESTIVEGOLD)"
+              value={couponCode}
+              onChange={(e) => {
+                setCouponCode(e.target.value.toUpperCase());
+                setCouponError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleApplyCoupon();
+                }
+              }}
+              className="flex-1 px-3.5 py-2.5 bg-[#FAF9F7] border border-[#DDD5C7] rounded-xl text-xs font-mono uppercase text-[#1C1208] placeholder:text-[#999] focus:outline-none focus:border-[#B8933F]"
+            />
+            <button
+              type="button"
+              disabled={isValidatingCoupon || !couponCode.trim()}
+              onClick={() => handleApplyCoupon()}
+              className="px-4 sm:px-5 py-2.5 bg-[#1C1208] hover:bg-[#B8933F] text-white text-xs uppercase font-medium tracking-wider rounded-xl transition-colors whitespace-nowrap cursor-pointer active:scale-95 disabled:opacity-50"
+            >
+              {isValidatingCoupon ? "Validating..." : "Apply"}
+            </button>
+          </div>
+
+          {couponError && (
+            <div className="flex items-start gap-1.5 text-xs text-red-700 bg-red-50 p-2.5 rounded-xl border border-red-200">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-red-600" />
+              <span>{couponError}</span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Price Calculation Lines */}
       <div className="pt-3 border-t border-[#EAE3D5] space-y-2 text-xs">
@@ -351,7 +445,15 @@ export default function CheckoutPageContent() {
 
         {appliedCoupon && (
           <div className="flex items-center justify-between text-[#2E7D32] font-semibold">
-            <span>Coupon Discount ({appliedCoupon})</span>
+            <span className="flex items-center gap-1.5">
+              <Ticket className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Coupon Discount ({appliedCoupon})</span>
+              {appliedCouponData?.badge && (
+                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded-md font-bold">
+                  {appliedCouponData.badge}
+                </span>
+              )}
+            </span>
             <span>-₹{discountAmount.toLocaleString("en-IN")}</span>
           </div>
         )}
@@ -773,24 +875,24 @@ export default function CheckoutPageContent() {
             </div>
 
             {/* ── 3. (Desktop) / 4. (Mobile) Payment Options Card — AT THE VERY LAST! ── */}
-            <div className="bg-white border border-[#EAE3D5] rounded-2xl p-6 sm:p-7 shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-[#EAE3D5] pb-3">
-                <h2 className="font-montserrat text-sm font-semibold uppercase tracking-wider text-[#1C1208] flex items-center gap-2">
+            <div className="bg-white border border-[#EAE3D5] rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+              <div className="flex items-center justify-between border-b border-[#EAE3D5] pb-2.5">
+                <h2 className="font-montserrat text-xs sm:text-sm font-semibold uppercase tracking-wider text-[#1C1208] flex items-center gap-2">
                   <Lock className="w-4 h-4 text-[#B8933F]" />
                   <span>3. Payment Options</span>
                 </h2>
-                <div className="flex items-center gap-1.5 text-[10px] text-[#2E7D32] font-semibold bg-[#E8F5E9] px-2.5 py-1 rounded-full border border-[#C8E6C9]">
+                <div className="flex items-center gap-1.5 text-[10px] text-[#2E7D32] font-semibold bg-[#E8F5E9] px-2.5 py-0.5 rounded-full border border-[#C8E6C9]">
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span>256-Bit Bank Encryption</span>
                 </div>
               </div>
 
               {/* Radio options */}
-              <div className="space-y-3.5">
+              <div className="space-y-2.5">
                 
-                {/* Razorpay Online Instant Checkout */}
+                {/* Pay Online */}
                 <label
-                  className={`block p-4 sm:p-5 border-2 rounded-2xl cursor-pointer transition-all ${
+                  className={`block p-3 sm:p-3.5 border-2 rounded-2xl cursor-pointer transition-all ${
                     paymentMethod === "razorpay"
                       ? "border-[#B8933F] bg-[#FAF6EE] shadow-xs"
                       : "border-[#EAE3D5] bg-white hover:border-[#DDD5C7]"
@@ -805,20 +907,12 @@ export default function CheckoutPageContent() {
                       className="accent-[#B8933F] w-4 h-4 mt-1 shrink-0 cursor-pointer"
                     />
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs sm:text-sm font-bold text-[#1C1208] uppercase tracking-wider">
-                          Razorpay Instant Checkout
-                        </span>
-                        <span className="text-[9px] font-bold text-white bg-[#B8933F] px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                          Recommended
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#6E675F] mt-1 leading-relaxed">
-                        Pay securely with UPI (Google Pay, PhonePe, Paytm), Credit &amp; Debit Cards, NetBanking (50+ Banks), Wallets &amp; EMI.
-                      </p>
+                      <span className="text-xs sm:text-sm font-bold text-[#1C1208] uppercase tracking-wider block">
+                        Pay Online
+                      </span>
 
-                      {/* Supported Badges (Fixed layout without border overflow) */}
-                      <div className="mt-3.5 w-full max-w-full overflow-hidden">
+                      {/* Supported Badges */}
+                      <div className="mt-1.5 w-full max-w-full overflow-hidden">
                         <PaymentMethodsStrip compact />
                       </div>
                     </div>
@@ -827,7 +921,7 @@ export default function CheckoutPageContent() {
 
                 {/* Cash on Delivery */}
                 <label
-                  className={`block p-4 sm:p-5 border-2 rounded-2xl cursor-pointer transition-all ${
+                  className={`block p-3 sm:p-3.5 border-2 rounded-2xl cursor-pointer transition-all ${
                     paymentMethod === "cod"
                       ? "border-[#B8933F] bg-[#FAF6EE] shadow-xs"
                       : "border-[#EAE3D5] bg-white hover:border-[#DDD5C7]"
@@ -845,7 +939,7 @@ export default function CheckoutPageContent() {
                       <span className="text-xs sm:text-sm font-bold text-[#1C1208] uppercase tracking-wider block">
                         Pay on Delivery (Cash / UPI at Doorstep)
                       </span>
-                      <p className="text-[11px] text-[#6E675F] mt-1 leading-relaxed">
+                      <p className="text-[10px] sm:text-[11px] text-[#6E675F] mt-0.5">
                         Available on orders up to ₹50,000 across India. Verified via OTP at delivery.
                       </p>
                     </div>
@@ -859,14 +953,14 @@ export default function CheckoutPageContent() {
             <button
               type="submit"
               disabled={isProcessing || cart.length === 0}
-              className="w-full py-4 sm:py-4.5 bg-gradient-to-r from-[#B8933F] via-[#C59F4E] to-[#B8933F] hover:from-[#A8832F] hover:to-[#B8933F] text-white text-xs sm:text-sm uppercase font-bold tracking-[0.2em] rounded-2xl shadow-lg hover:shadow-xl transition-all active:scale-[0.99] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50"
+              className="w-full py-3 sm:py-3.5 bg-gradient-to-r from-[#B8933F] via-[#C59F4E] to-[#B8933F] hover:from-[#A8832F] hover:to-[#B8933F] text-white text-xs sm:text-sm uppercase font-bold tracking-[0.2em] rounded-2xl shadow-lg hover:shadow-xl transition-all active:scale-[0.99] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50"
             >
               <Lock className="w-4 h-4" />
               <span>
                 {isProcessing
                   ? "INITIALIZING PAYMENT..."
                   : paymentMethod === "razorpay"
-                  ? `PAY VIA RAZORPAY • ₹${finalTotal.toLocaleString("en-IN")}`
+                  ? `PAY ONLINE • ₹${finalTotal.toLocaleString("en-IN")}`
                   : `CONFIRM ORDER (COD) • ₹${finalTotal.toLocaleString("en-IN")}`}
               </span>
             </button>

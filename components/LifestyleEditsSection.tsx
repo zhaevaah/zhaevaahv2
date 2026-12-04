@@ -21,7 +21,7 @@ const LIFESTYLE_EDITS: LifestyleEdit[] = [
     number: "01",
     title: "The College Edit",
     tagline: "Don't forget your everyday sparkle.",
-    image: "/images/product_2_hover.jpg",
+    image: "https://ik.imagekit.io/itsgcsspk/zhaevaah/banners/IMG_5854_1795906544899_wo2nz_JCeg_zaLQ.webp",
     overlayGradient: "from-black/80 via-black/40 to-black/15",
     href: "/women",
   },
@@ -57,7 +57,7 @@ const LIFESTYLE_EDITS: LifestyleEdit[] = [
     number: "05",
     title: "The Party Edit",
     tagline: "Make an entrance. Leave a sparkle.",
-    image: "/images/hero_woman_hd.jpg",
+    image: "/images/ad_banner_double_source.jpg",
     overlayGradient: "from-black/80 via-black/40 to-black/15",
     href: "/women",
   },
@@ -155,9 +155,7 @@ export default function LifestyleEditsSection() {
         
         {/* ── Section Header ── */}
         <div className="max-w-3xl mb-8 sm:mb-12">
-          <span className="font-montserrat text-xs sm:text-[13px] font-bold text-[#B8933F] tracking-[0.2em] uppercase block mb-2">
-            02 | WEAR IT WHERE LIFE HAPPENS
-          </span>
+    
           <h2 className="font-serif-luxury text-2xl sm:text-4xl lg:text-[42px] font-bold text-[#1C1208] tracking-tight leading-tight">
             Discover jewellery styled for every moment of your day
           </h2>
@@ -196,7 +194,7 @@ export default function LifestyleEditsSection() {
                     fill
                     sizes="(max-width: 768px) 100vw, 50vw"
                     className="object-cover object-center"
-                    priority={index === 1}
+                    loading="lazy"
                   />
 
                   {/* Dark Gradient Overlay */}
@@ -309,7 +307,7 @@ export default function LifestyleEditsSection() {
                   className={`object-cover object-center transition-transform duration-700 ease-out ${
                     isExpanded ? "scale-105" : "scale-100 group-hover:scale-110"
                   }`}
-                  priority={index === 1}
+                  loading="lazy"
                 />
 
                 {/* Gradient Dark Overlay */}

@@ -311,6 +311,10 @@ export const apiGetBanners = async (type?: string) => {
   return request(`/banners${query}`);
 };
 
+export const apiGetTestimonials = async () => {
+  return request("/testimonials");
+};
+
 // ==========================================
 // 5. RAZORPAY PAYMENT & ORDERS
 // ==========================================

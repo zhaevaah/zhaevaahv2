@@ -29,13 +29,41 @@ export default function ProductCard({ product }: ProductCardProps) {
 
   const [isHovered, setIsHovered] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const [loadedIndices, setLoadedIndices] = useState<number[]>([0]);
 
   const productLink = `/product/${(product as any).slug || product.id}`;
   const comparePrice = product.originalPrice || (product as any).compareAtPrice;
 
-  const images = (product.additionalImages && product.additionalImages.length > 0)
-    ? product.additionalImages
-    : [product.primaryImage, product.hoverImage || product.primaryImage].filter(Boolean);
+  const rawImages: string[] = [
+    product.primaryImage,
+    product.hoverImage,
+    ...(Array.isArray(product.galleryImages) ? product.galleryImages : []),
+    ...(Array.isArray(product.additionalImages) ? product.additionalImages : []),
+  ].filter(
+    (img): img is string =>
+      typeof img === "string" &&
+      img.trim().length > 0 &&
+      !img.includes("/images/product_") &&
+      !img.includes("ZhaevaahHero")
+  );
+
+  const images: string[] = Array.from(new Set(rawImages));
+  if (images.length === 0 && product.primaryImage) {
+    images.push(product.primaryImage);
+  }
+
+  // Load requested or hovered gallery slide images on-demand to prevent downloading hidden gallery images
+  React.useEffect(() => {
+    if (!loadedIndices.includes(currentImageIndex)) {
+      setLoadedIndices((prev) => [...prev, currentImageIndex]);
+    }
+  }, [currentImageIndex, loadedIndices]);
+
+  React.useEffect(() => {
+    if (isHovered && images.length > 1 && !loadedIndices.includes(1)) {
+      setLoadedIndices((prev) => [...prev, 1]);
+    }
+  }, [isHovered, images.length, loadedIndices]);
 
   const wishlisted = isInWishlist(product.id);
   const discountBadge = getProductDiscountPercentage(product);
@@ -82,7 +110,7 @@ export default function ProductCard({ product }: ProductCardProps) {
       className="group flex flex-col bg-white text-center transition-all duration-300 border border-[#EAE3D5] hover:border-[#B8933F] rounded-xl sm:rounded-2xl overflow-hidden relative shadow-none hover:shadow-md"
       onMouseEnter={() => {
         setIsHovered(true);
-        if (currentImageIndex === 0) {
+        if (currentImageIndex === 0 && images.length > 1) {
           setCurrentImageIndex(1); // Auto-show next image on hover!
         }
       }}
@@ -109,23 +137,29 @@ export default function ProductCard({ product }: ProductCardProps) {
               (isHovered && idx === 1 && currentImageIndex === 1) ||
               (!isHovered && idx === 0 && currentImageIndex === 0);
 
+            const shouldRender = loadedIndices.includes(idx);
+
             return (
               <div
                 key={imgSrc + idx}
-                className={`absolute inset-0 p-1.5 sm:p-2.5 transition-all duration-500 ease-out flex items-center justify-center ${
+                className={`absolute inset-0 transition-all duration-500 ease-out flex items-center justify-center ${
                   isVisible
                     ? "opacity-100 scale-100 z-10"
                     : "opacity-0 scale-95 z-0 pointer-events-none"
                 }`}
               >
                 <div className="relative w-full h-full">
-                  <Image
-                    src={imgSrc}
-                    alt={product.title}
-                    fill
-                    sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 20vw"
-                    className="object-contain transition-transform duration-700 ease-out group-hover:scale-105"
-                  />
+                  {shouldRender && (
+                    <Image
+                      src={imgSrc}
+                      alt={product.title}
+                      fill
+                      loading="lazy"
+                      sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 20vw"
+                      quality={85}
+                      className="object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+                    />
+                  )}
                 </div>
               </div>
             );

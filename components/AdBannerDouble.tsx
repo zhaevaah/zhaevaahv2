@@ -1,86 +1,88 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 
+const DEFAULT_DOUBLE_BANNERS = [
+  {
+    id: "ad-double-1",
+    title: "Women's Rose Gold Necklace",
+    image: "/images/ad_banner_necklace_full.jpg",
+    link: "/women?category=Necklaces%20%26%20Pendants",
+    alt: "Women's Rose Gold Necklace",
+  },
+  {
+    id: "ad-double-2",
+    title: "Rose Gold Ring For Women",
+    image: "/images/ad_banner_ring_full.jpg",
+    link: "/women?category=Diamond%20Rings",
+    alt: "Rose Gold Ring For Women",
+  },
+];
+
 export default function AdBannerDouble() {
+  const [cards, setCards] = useState(DEFAULT_DOUBLE_BANNERS);
+
+  useEffect(() => {
+    const loadCustom = () => {
+      try {
+        const saved = localStorage.getItem("zhaevaah_custom_ad_double");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length >= 2) {
+            setCards(parsed);
+          }
+        }
+      } catch {}
+    };
+
+    loadCustom();
+
+    // Fetch live from backend database
+    fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"}/banners?type=AD_DOUBLE`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && Array.isArray(data.banners) && data.banners.length >= 2) {
+          setCards(
+            data.banners.slice(0, 2).map((b: any, idx: number) => ({
+              id: b.id || `ad-double-${idx + 1}`,
+              title: b.title || (idx === 0 ? "Women's Rose Gold Necklace" : "Rose Gold Ring For Women"),
+              image: b.image || (idx === 0 ? "/images/ad_banner_necklace_full.jpg" : "/images/ad_banner_ring_full.jpg"),
+              link: b.link || (idx === 0 ? "/women?category=Necklaces%20%26%20Pendants" : "/women?category=Diamond%20Rings"),
+              alt: b.title || `Double Banner ${idx + 1}`,
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+
+    window.addEventListener("zhaevaah-home-updated", loadCustom);
+    return () => window.removeEventListener("zhaevaah-home-updated", loadCustom);
+  }, []);
+
   return (
     <section className="w-full py-6 sm:py-10 md:py-14 bg-white">
       <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-6 md:gap-8">
-          
-          {/* Left Banner: Women's Rose Gold Necklace */}
-          <div className="group relative bg-[#F7F6F4] rounded-xs overflow-hidden min-h-[160px] sm:min-h-[220px] md:min-h-[280px] flex items-center p-4 sm:p-7 lg:p-10 transition-shadow hover:shadow-md">
-            {/* Left Content */}
-            <div className="relative z-10 w-3/5 sm:w-1/2 flex flex-col justify-center">
-              <span className="text-[10px] sm:text-xs uppercase font-medium tracking-[0.2em] text-[#767069] block mb-1.5 sm:mb-3 font-poppins">
-                STYLISH NECKLACE
-              </span>
-              <h3 className="font-serif-luxury text-base sm:text-xl md:text-2xl lg:text-[28px] font-bold text-[#1C1208] leading-tight mb-3 sm:mb-5 group-hover:text-[#B8933F] transition-colors">
-                Women's Rose Gold Necklace
-              </h3>
-              <div>
-                <Link
-                  href="/women?category=Necklaces%20%26%20Pendants"
-                  className="inline-flex items-center justify-center px-4 py-2 sm:px-6 sm:py-3 bg-[#B8933F] hover:bg-[#9E792B] text-white text-[10px] sm:text-xs uppercase font-medium tracking-[0.16em] rounded-xs shadow-xs transition-all active:scale-95"
-                >
-                  SHOP NOW
-                </Link>
-              </div>
-            </div>
-
-            {/* Right Product Image */}
-            <div className="absolute right-0 top-0 bottom-0 w-2/5 sm:w-1/2 flex items-center justify-center p-2 sm:p-4">
-              <div className="relative w-full h-full max-h-[150px] sm:max-h-[200px] md:max-h-[240px]">
-                <Image
-                  src="/images/ad_necklace.png"
-                  alt="Women's Rose Gold Necklace"
-                  fill
-                  sizes="(max-width: 640px) 40vw, (max-width: 1024px) 25vw, 240px"
-                  className="object-contain object-center transition-transform duration-700 ease-out group-hover:scale-108"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Right Banner: Rose Gold Ring For Women */}
-          <div className="group relative bg-[#F7F6F4] rounded-xs overflow-hidden min-h-[160px] sm:min-h-[220px] md:min-h-[280px] flex items-center p-4 sm:p-7 lg:p-10 transition-shadow hover:shadow-md">
-            {/* Left Content */}
-            <div className="relative z-10 w-3/5 sm:w-1/2 flex flex-col justify-center">
-              <span className="text-[10px] sm:text-xs uppercase font-medium tracking-[0.2em] text-[#767069] block mb-1.5 sm:mb-3 font-poppins">
-                BEST WEDDING RING
-              </span>
-              <h3 className="font-serif-luxury text-base sm:text-xl md:text-2xl lg:text-[28px] font-bold text-[#1C1208] leading-tight mb-3 sm:mb-5 group-hover:text-[#B8933F] transition-colors">
-                Rose Gold Ring For Women
-              </h3>
-              <div>
-                <Link
-                  href="/women?category=Diamond%20Rings"
-                  className="inline-flex items-center justify-center px-4 py-2 sm:px-6 sm:py-3 bg-[#B8933F] hover:bg-[#9E792B] text-white text-[10px] sm:text-xs uppercase font-medium tracking-[0.16em] rounded-xs shadow-xs transition-all active:scale-95"
-                >
-                  SHOP NOW
-                </Link>
-              </div>
-            </div>
-
-            {/* Right Product Image */}
-            <div className="absolute right-0 top-0 bottom-0 w-2/5 sm:w-1/2 flex items-center justify-center p-2 sm:p-4">
-              <div className="relative w-full h-full max-h-[150px] sm:max-h-[200px] md:max-h-[240px]">
-                <Image
-                  src="/images/ad_ring.png"
-                  alt="Rose Gold Ring For Women"
-                  fill
-                  sizes="(max-width: 640px) 40vw, (max-width: 1024px) 25vw, 240px"
-                  className="object-contain object-center transition-transform duration-700 ease-out group-hover:scale-108"
-                />
-              </div>
-            </div>
-          </div>
-
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 md:gap-8">
+          {cards.slice(0, 2).map((card, idx) => (
+            <Link
+              key={card.id || idx}
+              href={card.link || "/women"}
+              className="group relative block w-full aspect-[2/1] sm:aspect-[2.1/1] md:aspect-[2.2/1] rounded-xl sm:rounded-2xl overflow-hidden border border-[#EAE3D5]/80 bg-[#F7F6F4] shadow-xs hover:shadow-lg transition-all duration-300"
+            >
+              <Image
+                src={card.image || (idx === 0 ? "/images/ad_banner_necklace_full.jpg" : "/images/ad_banner_ring_full.jpg")}
+                alt={card.alt || card.title || `Promotional Banner ${idx + 1}`}
+                fill
+                sizes="(max-width: 768px) 100vw, 50vw"
+                className="object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+                loading="lazy"
+              />
+            </Link>
+          ))}
         </div>
       </div>
     </section>
   );
 }
-

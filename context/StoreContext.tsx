@@ -60,6 +60,7 @@ export interface Product {
   primaryImage: string;
   hoverImage: string;
   additionalImages?: string[];
+  galleryImages?: string[];
   category: string;
   gender?: "men" | "women" | "unisex" | string;
   metal?: string;

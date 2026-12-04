@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import { fetchBanners } from "../redux/slices/bannersSlice";
+import HeroSkeleton from "./skeletons/HeroSkeleton";
 
 interface Slide {
   id: number | string;
@@ -24,54 +25,63 @@ interface Slide {
 const SLIDES: Slide[] = [
   {
     id: 1,
-    image: "/images/hero_woman_hd.jpg",
-    mobileImage: "/images/hero_woman.jpg",
-    link: "/women",
-    title: "Woman In Golden Rings And Necklaces",
-    imageAlt: "Woman In Golden Rings And Necklaces",
+    image: "https://ik.imagekit.io/itsgcsspk/zhaevaah/banners/IMG_5854_1795906544899_wo2nz_JCeg_zaLQ.webp",
+    mobileImage: "https://ik.imagekit.io/itsgcsspk/zhaevaah/banners/IMG_5874_1795906614685_eauly_JyPj4sr-8.webp",
+    link: "/shop?category=Wedding%20%26%20Bridal%20Sets",
+    title: "Timeless Symphony Of Gold & Gems",
+    imageAlt: "Timeless Symphony Of Gold & Gems",
   },
   {
     id: 2,
-    image: "/images/ZhaevaahHero.jpg",
-    mobileImage: "/images/ZhaevaahHero-800.webp",
-    link: "/women?category=Solitaire%20Rings",
-    title: "Pure Brilliance Solitaire Collection",
-    imageAlt: "Pure Brilliance Solitaire Collection",
-  },
-  {
-    id: 3,
-    image: "/images/collection.webp",
-    mobileImage: "/images/collection.webp",
-    link: "/women?category=Wedding%20%26%20Bridal%20Sets",
-    title: "Handcrafted Royal Jewellery Symphony",
-    imageAlt: "Handcrafted Royal Jewellery Symphony",
+    image: "https://ik.imagekit.io/itsgcsspk/zhaevaah/banners/IMG_5854_1795908706814_struq_pENhue-o_.webp",
+    mobileImage: "https://ik.imagekit.io/itsgcsspk/zhaevaah/banners/IMG_5874_1795908720465_7zy9m_Qc9gYiY2H.webp",
+    link: "/shop",
+    title: "New Luxury Jewellery Banner",
+    imageAlt: "New Luxury Jewellery Banner",
   },
 ];
 
 export default function HeroCarousel() {
   const dispatch = useAppDispatch();
   const dbBanners = useAppSelector((state) => state.banners.items);
+  const bannersStatus = useAppSelector((state) => state.banners.status);
 
   const [slides, setSlides] = useState<Slide[]>(SLIDES);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [isReady, setIsReady] = useState(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const touchStartX = useRef<number | null>(null);
   const touchEndX = useRef<number | null>(null);
 
   useEffect(() => {
     dispatch(fetchBanners("HERO"));
+    const timer = setTimeout(() => {
+      setIsReady(true);
+    }, 450);
+    return () => clearTimeout(timer);
   }, [dispatch]);
 
   useEffect(() => {
+    if (bannersStatus === "succeeded" || bannersStatus === "failed") {
+      setIsReady(true);
+    }
+  }, [bannersStatus]);
+
+  useEffect(() => {
     if (dbBanners && dbBanners.length > 0) {
-      const heroBanners = dbBanners.filter((b) => b.type === "HERO");
+      const heroBanners = dbBanners.filter(
+        (b) =>
+          b.type === "HERO" &&
+          !b.image?.includes("hero_woman") &&
+          !b.title?.includes("Woman In Golden Rings")
+      );
       if (heroBanners.length > 0) {
         setSlides(
           heroBanners.map((b: any, i: number) => ({
             id: b.id || i + 1,
-            image: b.image || "/images/hero_woman_hd.jpg",
-            mobileImage: b.mobileImage || b.image || "/images/hero_woman_hd.jpg",
+            image: b.image || "/images/ZhaevaahHero.jpg",
+            mobileImage: b.mobileImage || b.image || "/images/ZhaevaahHero.jpg",
             link: (b.link ? b.link.replace("/shop", "/women") : "") || b.buttonLink || "/women",
             title: b.title || `Hero Slide ${i + 1}`,
             imageAlt: b.title || `Hero Slide ${i + 1}`,
@@ -86,18 +96,34 @@ export default function HeroCarousel() {
       try {
         const saved = localStorage.getItem("zhaevaah_custom_hero_slides");
         if (saved) {
+          if (
+            saved.includes("hero_woman") ||
+            saved.includes("Woman In Golden Rings") ||
+            saved.includes("ZhaevaahHero")
+          ) {
+            localStorage.removeItem("zhaevaah_custom_hero_slides");
+            return;
+          }
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            setSlides(
-              parsed.map((s: any, i: number) => ({
-                id: s.id || i + 1,
-                image: s.image || "/images/hero_woman_hd.jpg",
-                mobileImage: s.mobileImage || s.image || "/images/hero_woman.jpg",
-                link: (s.link ? s.link.replace("/shop", "/women") : "") || s.buttonLink || "/women",
-                title: s.title || `Hero Slide ${i + 1}`,
-                imageAlt: s.title || `Hero Slide ${i + 1}`,
-              }))
+            const cleanSlides = parsed.filter(
+              (s: any) =>
+                s.image &&
+                !s.image.includes("hero_woman") &&
+                !s.title?.includes("Woman In Golden Rings")
             );
+            if (cleanSlides.length > 0) {
+              setSlides(
+                cleanSlides.map((s: any, i: number) => ({
+                  id: s.id || i + 1,
+                  image: s.image || "/images/ZhaevaahHero.jpg",
+                  mobileImage: s.mobileImage || s.image || "/images/ZhaevaahHero.jpg",
+                  link: (s.link ? s.link.replace("/shop", "/women") : "") || s.buttonLink || "/women",
+                  title: s.title || `Hero Slide ${i + 1}`,
+                  imageAlt: s.title || `Hero Slide ${i + 1}`,
+                }))
+              );
+            }
           }
         }
       } catch {}
@@ -151,6 +177,10 @@ export default function HeroCarousel() {
     touchEndX.current = null;
   };
 
+  if (!isReady) {
+    return <HeroSkeleton />;
+  }
+
   return (
     <section
       id="hero"
@@ -162,8 +192,11 @@ export default function HeroCarousel() {
       onTouchEnd={handleTouchEnd}
       aria-label="Storefront Hero Showcase"
     >
-      {/* ── Responsive Dual-Ratio Container: Mobile 4:3 / Tablet 16:9 / Desktop 21:9 Widescreen (Image Only, Clickable) ── */}
-      <div className="relative w-full aspect-[4/3] sm:aspect-[16/9] md:aspect-[21/9] lg:aspect-[2.4/1] overflow-hidden bg-[#181512]">
+      {/* ── Responsive Dual-Ratio Container: Small Screen (same height as Top Deals: 75vh, min 580px) / Desktop 21:9 Widescreen ── */}
+      <div className="relative w-full h-[75vh] sm:h-[82vh] min-h-[580px] sm:min-h-[640px] max-h-[920px] md:h-auto md:min-h-0 md:max-h-none md:aspect-[21/9] lg:aspect-[2.4/1] overflow-hidden bg-[#181512]">
+        {/* Ambient Shimmer Underlay */}
+        <div className="absolute inset-0 skeleton-shimmer z-0 pointer-events-none" />
+
         {slides.map((slide, index) => {
           const isCurrent = index === currentSlide;
           const slideHref = slide.link || slide.buttonLink || "/women";
@@ -186,6 +219,9 @@ export default function HeroCarousel() {
                       alt={slide.imageAlt || slide.title || "Jewellery Collection Banner"}
                       fill
                       priority={index === 0}
+                      loading={index === 0 ? undefined : "lazy"}
+                      quality={95}
+                      unoptimized={Boolean(slide.mobileImage && (slide.mobileImage.startsWith("http://") || slide.mobileImage.startsWith("https://")))}
                       sizes="(max-width: 768px) 100vw, 1px"
                       className="object-cover object-center"
                     />
@@ -196,6 +232,9 @@ export default function HeroCarousel() {
                       alt={slide.imageAlt || slide.title || "Jewellery Collection Banner"}
                       fill
                       priority={index === 0}
+                      loading={index === 0 ? undefined : "lazy"}
+                      quality={95}
+                      unoptimized={Boolean(slide.image && (slide.image.startsWith("http://") || slide.image.startsWith("https://")))}
                       sizes="(min-width: 769px) 100vw, 1px"
                       className="object-cover object-center"
                     />
@@ -207,6 +246,9 @@ export default function HeroCarousel() {
                   alt={slide.imageAlt || slide.title || "Jewellery Collection Banner"}
                   fill
                   priority={index === 0}
+                  loading={index === 0 ? undefined : "lazy"}
+                  quality={95}
+                  unoptimized={Boolean(slide.image && (slide.image.startsWith("http://") || slide.image.startsWith("https://")))}
                   sizes="100vw"
                   className="object-cover object-center"
                 />
