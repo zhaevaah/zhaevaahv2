@@ -32,9 +32,9 @@ export const optimizeImageToWebP = async (
 ): Promise<OptimizedImageResult> => {
   const originalSize = inputBuffer.length;
   const {
-    maxWidth = 2400,
-    maxHeight = 2400,
-    quality = 85,
+    maxWidth = 3840,
+    maxHeight = 3840,
+    quality = 96,
     lossless = false,
   } = options;
 
@@ -45,7 +45,7 @@ export const optimizeImageToWebP = async (
   // Build transformation pipeline
   let pipeline = sharp(inputBuffer).rotate(); // auto-rotate based on EXIF
 
-  // Resize if image exceeds maximum display boundaries (without upscaling smaller images)
+  // Only resize if image exceeds maximum display boundaries (3840px 4K)
   if (
     (metadata.width && metadata.width > maxWidth) ||
     (metadata.height && metadata.height > maxHeight)
@@ -58,13 +58,15 @@ export const optimizeImageToWebP = async (
     });
   }
 
-  // Convert to high-performance WebP
+  // Convert to high-fidelity WebP with minimal compression
+  // smartSubsample: false prevents chroma subsampling that makes text and jewelry edges blurry/dull
+  const effectiveQuality = Math.max(quality, 92);
   const optimizedBuffer = await pipeline
     .webp({
-      quality,
-      effort: 4,
-      lossless,
-      smartSubsample: true,
+      quality: effectiveQuality,
+      effort: 6,
+      lossless: lossless || effectiveQuality >= 99,
+      smartSubsample: false,
     })
     .toBuffer();
 
@@ -98,9 +100,9 @@ export const generateImageKitVariants = (baseCdnUrl: string) => {
   const cleanUrl = baseCdnUrl.split("?")[0];
   return {
     original: cleanUrl,
-    thumbnail: `${cleanUrl}?tr=w-300,h-300,c-at_max,q-80`,
-    catalog: `${cleanUrl}?tr=w-600,h-600,c-at_max,q-85`,
-    detail: `${cleanUrl}?tr=w-1200,h-1200,c-at_max,q-90`,
-    zoom: `${cleanUrl}?tr=w-2000,h-2000,c-at_max,q-95`,
+    thumbnail: `${cleanUrl}?tr=w-400,h-400,c-at_max,q-90`,
+    catalog: `${cleanUrl}?tr=w-800,h-800,c-at_max,q-94`,
+    detail: `${cleanUrl}?tr=w-1600,h-1600,c-at_max,q-96`,
+    zoom: `${cleanUrl}?tr=w-2560,h-2560,c-at_max,q-98`,
   };
 };

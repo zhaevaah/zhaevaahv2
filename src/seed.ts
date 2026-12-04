@@ -204,26 +204,26 @@ async function main() {
   if (existingBanners === 0) {
     await prisma.banner.createMany({
       data: [
-        // Hero Slide
-        {
-          title: "Woman In Golden Rings And Necklaces",
-          subtitle: "Awesome products for the dynamic urban lifestyle",
-          type: "HERO",
-          image: "/images/hero_woman.jpg",
-          link: "/shop",
-          ctaText: "SHOP NOW",
-          badge: "THIS WEEK'S HIGHLIGHTS",
-          position: 1,
-          isActive: true,
-        },
+        // Hero Slides
         {
           title: "Timeless 18kt Solitaires & Bridal Pavé",
           subtitle: "Handcrafted natural diamond creations designed for eternity",
           type: "HERO",
           image: "/images/ZhaevaahHero.jpg",
-          link: "/shop",
+          link: "/women?category=Solitaire%20Rings",
           ctaText: "DISCOVER COLLECTION",
           badge: "NEW COUTURE ARRIVALS",
+          position: 1,
+          isActive: true,
+        },
+        {
+          title: "Timeless Symphony Of Gold & Gems",
+          subtitle: "Intricately crafted artisanal masterpieces celebrating golden memories",
+          type: "HERO",
+          image: "/images/collection.webp",
+          link: "/women?category=Wedding%20%26%20Bridal%20Sets",
+          ctaText: "VIEW COLLECTION",
+          badge: "HERITAGE & ROYAL LUXURY",
           position: 2,
           isActive: true,
         },
@@ -433,12 +433,12 @@ async function main() {
       additionalImages: [
         "/images/product_2_main.png",
         "/images/product_2_hover.jpg",
-        "/images/hero_woman.jpg",
+        "/images/ad_banner_ring_full.jpg",
       ],
       galleryImages: [
         "/images/product_2_main.png",
         "/images/product_2_hover.jpg",
-        "/images/hero_woman.jpg",
+        "/images/ad_banner_ring_full.jpg",
       ],
       category: "Diamond Rings",
       gender: "women",

@@ -205,27 +205,37 @@ export const createProduct = async (req: AuthRequest, res: Response): Promise<vo
         ? Number(priceNum)
         : Number(String(price).replace(/[^0-9.]/g, "")) || 0;
 
+    const comparePrice = compareAtPrice !== undefined ? compareAtPrice : (req.body.originalPrice || null);
+    const resolvedSizes = sizes !== undefined ? sizes : (req.body.ringSizes || null);
+    const resolvedDesc = description !== undefined ? description : (req.body.overviewDescription || "Exquisite fine jewellery crafted by ZHAEVAAH artisans.");
+    
+    // Normalize gallery images
+    const rawGallery = Array.isArray(galleryImages) && galleryImages.length > 0 
+      ? galleryImages 
+      : (Array.isArray(additionalImages) && additionalImages.length > 0 ? additionalImages : [primaryImage]);
+    const cleanGallery = rawGallery.filter((img: any) => typeof img === "string" && img.trim().length > 0);
+
     const product = await prisma.product.create({
       data: {
         title,
         slug: finalSlug,
         brand: brand || "ZHAEVAAH FINE JEWELLERY",
         discountBadge: discountBadge || null,
-        sizes: sizes || null,
+        sizes: resolvedSizes,
         purityOptions: purityOptions || null,
         price: String(price),
-        compareAtPrice: compareAtPrice ? String(compareAtPrice) : null,
+        compareAtPrice: comparePrice ? String(comparePrice) : null,
         priceNum: parsedPriceNum,
         category,
-        gender: gender || "women",
+        gender: gender ? String(gender).toLowerCase() : "women",
         metal: metal || "18kt Yellow Gold",
-        gemstone,
-        description: description || "Exquisite fine jewellery crafted by ZHAEVAAH artisans.",
+        gemstone: gemstone || "Natural Diamond",
+        description: resolvedDesc,
         aboutItem: aboutItem || null,
         primaryImage,
         hoverImage: hoverImage || primaryImage,
-        additionalImages: Array.isArray(additionalImages) ? additionalImages : [primaryImage],
-        galleryImages: Array.isArray(galleryImages) ? galleryImages : [primaryImage],
+        additionalImages: cleanGallery,
+        galleryImages: cleanGallery,
         stoneColors: stoneColors || null,
         stoneShapes: stoneShapes || null,
         specifications: specifications || null,
@@ -262,18 +272,97 @@ export const createProduct = async (req: AuthRequest, res: Response): Promise<vo
 export const updateProduct = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const updateData = { ...req.body };
+    const body = req.body || {};
 
-    if (updateData.priceNum !== undefined) {
-      updateData.priceNum = Number(updateData.priceNum);
+    // Find product by id (ObjectId) or by slug
+    let target = await prisma.product.findUnique({ where: { id } }).catch(() => null);
+    if (!target) {
+      target = await prisma.product.findUnique({ where: { slug: id } }).catch(() => null);
     }
-    if (updateData.stock !== undefined) {
-      updateData.stock = Number(updateData.stock);
+    if (!target) {
+      res.status(404).json({ success: false, message: `Product "${id}" not found in catalog.` });
+      return;
     }
+
+    // Prepare strictly sanitized update data matching prisma.product model
+    const data: any = {};
+
+    if (body.title !== undefined) data.title = String(body.title);
+    if (body.slug !== undefined) data.slug = String(body.slug);
+    if (body.brand !== undefined) data.brand = String(body.brand);
+    if (body.price !== undefined) data.price = String(body.price);
+
+    // Compare at / original price
+    const comparePrice = body.compareAtPrice !== undefined ? body.compareAtPrice : body.originalPrice;
+    if (comparePrice !== undefined) {
+      data.compareAtPrice = comparePrice ? String(comparePrice) : null;
+    }
+
+    // Price number
+    if (body.priceNum !== undefined) {
+      data.priceNum = Number(body.priceNum);
+    } else if (body.price !== undefined) {
+      data.priceNum = Number(String(body.price).replace(/[^0-9.]/g, "")) || 0;
+    }
+
+    if (body.category !== undefined) data.category = String(body.category);
+    if (body.gender !== undefined) data.gender = String(body.gender).toLowerCase();
+    if (body.metal !== undefined) data.metal = String(body.metal);
+    if (body.gemstone !== undefined) data.gemstone = String(body.gemstone);
+
+    // Description (overviewDescription from editor)
+    const desc = body.description !== undefined ? body.description : body.overviewDescription;
+    if (desc !== undefined) data.description = String(desc);
+
+    if (body.aboutItem !== undefined) data.aboutItem = body.aboutItem ? String(body.aboutItem) : null;
+    if (body.discountBadge !== undefined) data.discountBadge = body.discountBadge ? String(body.discountBadge) : null;
+
+    // Images
+    if (body.primaryImage !== undefined) data.primaryImage = String(body.primaryImage);
+    if (body.hoverImage !== undefined) {
+      data.hoverImage = body.hoverImage ? String(body.hoverImage) : (data.primaryImage || null);
+    }
+
+    // Gallery and additional images
+    const rawGallery = body.galleryImages !== undefined ? body.galleryImages : body.additionalImages;
+    if (Array.isArray(rawGallery)) {
+      const cleanGallery = rawGallery.filter((img: any) => typeof img === "string" && img.trim().length > 0);
+      data.galleryImages = cleanGallery;
+      data.additionalImages = cleanGallery;
+    } else if (body.primaryImage) {
+      data.galleryImages = [String(body.primaryImage)];
+      data.additionalImages = [String(body.primaryImage)];
+    }
+
+    // Variants and options (sizes / ringSizes)
+    const sizes = body.sizes !== undefined ? body.sizes : body.ringSizes;
+    if (sizes !== undefined) data.sizes = sizes;
+    if (body.purityOptions !== undefined) data.purityOptions = body.purityOptions;
+    if (body.stoneColors !== undefined) data.stoneColors = body.stoneColors;
+    if (body.stoneShapes !== undefined) data.stoneShapes = body.stoneShapes;
+    if (body.specifications !== undefined) data.specifications = body.specifications;
+    if (body.variantConfig !== undefined) data.variantConfig = body.variantConfig;
+
+    // Metrics & Stock
+    if (body.stock !== undefined) data.stock = Number(body.stock);
+    if (body.soldCount !== undefined) data.soldCount = Number(body.soldCount);
+    if (body.soldHours !== undefined) data.soldHours = Number(body.soldHours);
+    if (body.viewingCount !== undefined) data.viewingCount = Number(body.viewingCount);
+    if (body.rating !== undefined) data.rating = Number(body.rating);
+    if (body.reviewsCount !== undefined) data.reviewsCount = Number(body.reviewsCount);
+
+    if (body.isAvailable !== undefined) {
+      data.isAvailable = Boolean(body.isAvailable);
+    } else if (body.inStock !== undefined) {
+      data.isAvailable = Boolean(body.inStock);
+    }
+
+    if (body.isFeatured !== undefined) data.isFeatured = Boolean(body.isFeatured);
+    if (body.isBestSeller !== undefined) data.isBestSeller = Boolean(body.isBestSeller);
 
     const product = await prisma.product.update({
-      where: { id },
-      data: updateData,
+      where: { id: target.id },
+      data,
     });
 
     await logAdminAction(
@@ -281,7 +370,7 @@ export const updateProduct = async (req: AuthRequest, res: Response): Promise<vo
       "Product",
       product.id,
       req.user?.email || "admin@zhaevaah.com",
-      `Updated details for "${product.title}"`
+      `Updated details for "${product.title}" (${product.primaryImage})`
     );
 
     res.status(200).json({
@@ -290,6 +379,7 @@ export const updateProduct = async (req: AuthRequest, res: Response): Promise<vo
       product,
     });
   } catch (error: any) {
+    console.error("[Update Product Error]:", error);
     res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -299,9 +389,29 @@ export const deleteProduct = async (req: AuthRequest, res: Response): Promise<vo
     const { id } = req.params;
     const existing = await prisma.product.findUnique({ where: { id }, select: { title: true } });
 
-    await prisma.product.delete({
-      where: { id },
-    });
+    if (!existing) {
+      // Idempotent: If already deleted, return success so duplicate calls don't crash with 500
+      res.status(200).json({ success: true, message: "Product already removed from catalog." });
+      return;
+    }
+
+    // Clean up associated reviews to prevent orphaned reviews
+    await prisma.review.deleteMany({
+      where: { productId: id },
+    }).catch(() => {});
+
+    try {
+      await prisma.product.delete({
+        where: { id },
+      });
+    } catch (delErr: any) {
+      // If record not found (P2025), treat as already deleted
+      if (delErr?.code === "P2025" || delErr?.message?.includes("No record was found")) {
+        res.status(200).json({ success: true, message: "Product already removed from catalog." });
+        return;
+      }
+      throw delErr;
+    }
 
     await logAdminAction(
       "PRODUCT_DELETED",
@@ -400,7 +510,20 @@ export const updateCategory = async (req: AuthRequest, res: Response): Promise<v
 export const deleteCategory = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    await prisma.category.delete({ where: { id } });
+    const existing = await prisma.category.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(200).json({ success: true, message: "Category already removed." });
+      return;
+    }
+    try {
+      await prisma.category.delete({ where: { id } });
+    } catch (delErr: any) {
+      if (delErr?.code === "P2025" || delErr?.message?.includes("No record was found")) {
+        res.status(200).json({ success: true, message: "Category already removed." });
+        return;
+      }
+      throw delErr;
+    }
 
     await logAdminAction(
       "CATEGORY_DELETED",
@@ -518,7 +641,20 @@ export const updateBanner = async (req: AuthRequest, res: Response): Promise<voi
 export const deleteBanner = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    await prisma.banner.delete({ where: { id } });
+    const existing = await prisma.banner.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(200).json({ success: true, message: "Banner already removed." });
+      return;
+    }
+    try {
+      await prisma.banner.delete({ where: { id } });
+    } catch (delErr: any) {
+      if (delErr?.code === "P2025" || delErr?.message?.includes("No record was found")) {
+        res.status(200).json({ success: true, message: "Banner already removed." });
+        return;
+      }
+      throw delErr;
+    }
 
     await logAdminAction(
       "BANNER_DELETED",

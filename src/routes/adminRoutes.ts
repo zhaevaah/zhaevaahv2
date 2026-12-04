@@ -31,6 +31,7 @@ import {
   updateCoupon,
   deleteCoupon,
 } from "../controllers/couponController";
+import { syncHeroBanners, syncTopDeals } from "../controllers/bannerController";
 import { protect, adminOnly } from "../middleware/auth";
 
 const router = Router();
@@ -58,6 +59,8 @@ router.get("/banners", getAdminBanners);
 router.post("/banners", createBanner);
 router.put("/banners/:id", updateBanner);
 router.delete("/banners/:id", deleteBanner);
+router.post("/banners/sync-hero", syncHeroBanners);
+router.post("/banners/sync-top-deals", syncTopDeals);
 
 // Coupon & Voucher Management
 router.get("/coupons", getAdminCoupons);

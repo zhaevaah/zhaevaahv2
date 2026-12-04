@@ -32,11 +32,21 @@ export const uploadImage = async (req: Request, res: Response): Promise<void> =>
 
     // Optional parameters from request body
     const folder = (req.body.folder || "/zhaevaah/products").trim();
-    const quality = req.body.quality ? Number(req.body.quality) : 85;
-    const maxWidth = req.body.maxWidth ? Number(req.body.maxWidth) : 2400;
-    const maxHeight = req.body.maxHeight ? Number(req.body.maxHeight) : 2400;
+    const isBannerOrHero =
+      folder.toLowerCase().includes("banner") ||
+      folder.toLowerCase().includes("hero") ||
+      folder.toLowerCase().includes("deal") ||
+      folder.toLowerCase().includes("women") ||
+      folder.toLowerCase().includes("men") ||
+      folder.toLowerCase().includes("lifestyle");
 
-    // 1. Optimize image into WebP format with sharp
+    // Preserve high quality: 96 for banners/hero, 94 for products, never over-compress
+    const defaultQuality = isBannerOrHero ? 96 : 94;
+    const quality = req.body.quality ? Math.max(Number(req.body.quality), 92) : defaultQuality;
+    const maxWidth = req.body.maxWidth ? Number(req.body.maxWidth) : (isBannerOrHero ? 3840 : 2800);
+    const maxHeight = req.body.maxHeight ? Number(req.body.maxHeight) : (isBannerOrHero ? 3840 : 2800);
+
+    // 1. Optimize image into WebP format with sharp (gentle compression, no smartSubsample blurring)
     const optimized = await optimizeImageToWebP(file.buffer, {
       quality,
       maxWidth,
@@ -133,7 +143,7 @@ export const uploadMultiple = async (req: Request, res: Response): Promise<void>
     }
 
     const folder = (req.body.folder || "/zhaevaah/products").trim();
-    const quality = req.body.quality ? Number(req.body.quality) : 85;
+    const quality = req.body.quality ? Math.max(Number(req.body.quality), 92) : 94;
 
     const uploadsDir = ensureLocalUploadsDir();
     const protocol = req.protocol || "http";

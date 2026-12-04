@@ -19,6 +19,7 @@ import orderRoutes from "./routes/orderRoutes";
 import adminRoutes from "./routes/adminRoutes";
 import uploadRoutes from "./routes/uploadRoutes";
 import webhookRoutes from "./routes/webhookRoutes";
+import testimonialRoutes from "./routes/testimonialRoutes";
 import { getCategories } from "./controllers/productController";
 
 const app = express();
@@ -180,8 +181,18 @@ app.get("/health", async (req: Request, res: Response) => {
 });
 
 // API Routes
-app.use("/uploads", express.static(path.join(__dirname, "../public/uploads")));
-app.use("/uploads", express.static(path.join(process.cwd(), "public/uploads")));
+const uploadsStaticCacheOptions = {
+  maxAge: 31536000 * 1000, // 1 year browser cache
+  immutable: true,
+  etag: true,
+  lastModified: true,
+  setHeaders: (res: Response) => {
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.setHeader("Access-Control-Allow-Origin", "*");
+  },
+};
+app.use("/uploads", express.static(path.join(__dirname, "../public/uploads"), uploadsStaticCacheOptions));
+app.use("/uploads", express.static(path.join(process.cwd(), "public/uploads"), uploadsStaticCacheOptions));
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/products", productRoutes);
@@ -193,6 +204,7 @@ app.use("/api/webhook", webhookRoutes);
 app.use("/webhook", webhookRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/upload", uploadRoutes);
+app.use("/api/testimonials", testimonialRoutes);
 
 // 404 Handler
 app.use((req: Request, res: Response) => {

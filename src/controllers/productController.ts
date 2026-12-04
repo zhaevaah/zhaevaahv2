@@ -232,6 +232,47 @@ export const getRelatedProducts = async (req: Request, res: Response): Promise<v
   }
 };
 
+const VALID_PUBLIC_CATEGORY_IMAGES = new Set([
+  "/category/bangles.webp",
+  "/category/bangless.webp",
+  "/category/bracelet.webp",
+  "/category/chain.webp",
+  "/category/earrings.webp",
+  "/category/menring.webp",
+  "/category/men_bracelet.webp",
+  "/category/men_chain.webp",
+  "/category/men_ring.webp",
+  "/category/necklace.webp",
+  "/category/ring.webp",
+]);
+
+function resolveCategoryImagePath(name?: string | null, rawImage?: string | null, gender?: string | null): string {
+  const trimmed = typeof rawImage === "string" ? rawImage.trim() : "";
+  if (trimmed) {
+    if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/uploads/")) {
+      return trimmed;
+    }
+    if (VALID_PUBLIC_CATEGORY_IMAGES.has(trimmed)) {
+      return trimmed;
+    }
+  }
+  const n = (name || "").toLowerCase();
+  const g = (gender || "").toLowerCase();
+  if (g === "men" || n.includes("men") || n.includes("kada")) {
+    if (n.includes("bracelet") || n.includes("kada")) return "/category/men_bracelet.webp";
+    if (n.includes("chain") || n.includes("pendant") || n.includes("necklace")) return "/category/men_chain.webp";
+    return "/category/men_ring.webp";
+  }
+  if (n.includes("earring")) return "/category/earrings.webp";
+  if (n.includes("bangle")) return "/category/bangles.webp";
+  if (n.includes("bracelet")) return "/category/bracelet.webp";
+  if (n.includes("neck chain") || n === "chains" || n.includes("chain")) return "/category/chain.webp";
+  if (n.includes("necklace") || n.includes("pendant") || n.includes("bridal") || n.includes("wedding")) {
+    return "/category/necklace.webp";
+  }
+  return "/category/ring.webp";
+}
+
 export const getCategories = async (req: Request, res: Response): Promise<void> => {
   try {
     const { gender } = req.query;
@@ -275,7 +316,7 @@ export const getCategories = async (req: Request, res: Response): Promise<void> 
         id: c.id,
         name: c.name,
         slug: c.slug,
-        image: c.image || "/images/category_rings.jpg",
+        image: resolveCategoryImagePath(c.name, c.image, c.gender),
         badge: c.badge || null,
         gender: c.gender || "all",
         showInMenu: c.showInMenu,
