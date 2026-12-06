@@ -3,6 +3,13 @@ import crypto from "crypto";
 import prisma from "../config/prisma";
 import { getRazorpayWebhookSecret } from "../config/razorpay";
 import { sendOrderConfirmationEmail } from "../config/mailer";
+import {
+  buildShiprocketTimeline,
+  enrichOrderWithShiprocket,
+  extractShiprocketMeta,
+  mapShiprocketStatusToOrderStatus,
+  persistOrderShiprocketState,
+} from "../services/shiprocketService";
 
 // In-memory cache for ultra-fast webhook verification lookup by frontend
 export interface WebhookPaymentRecord {
@@ -268,5 +275,96 @@ export const checkPaymentStatus = async (req: Request, res: Response): Promise<v
   } catch (error: any) {
     console.error("[Check Payment Status Error]:", error);
     res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * POST /api/webhook/shiprocket
+ * Receives live courier status updates from Shiprocket using x-api-key = SR_WEBHOOK_TOKEN
+ */
+export const handleShiprocketWebhook = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const configuredToken = process.env.SR_WEBHOOK_TOKEN;
+    const incomingToken =
+      (req.headers["x-api-key"] as string) ||
+      (req.headers["x-shiprocket-token"] as string) ||
+      (req.headers["authorization"] as string)?.replace(/^Bearer\s+/i, "") ||
+      "";
+
+    if (configuredToken && incomingToken && incomingToken !== configuredToken) {
+      res.status(401).json({ success: false, message: "Invalid Shiprocket webhook token." });
+      return;
+    }
+
+    const body = req.body || {};
+    const orderNumber = body.order_id ? String(body.order_id) : undefined;
+    const awb = body.awb ? String(body.awb) : undefined;
+    const srOrderId = body.sr_order_id ? String(body.sr_order_id) : undefined;
+    const shipmentId = body.shipment_id ? String(body.shipment_id) : undefined;
+    const currentStatus = body.current_status || body.shipment_status || body.status;
+
+    if (!orderNumber && !awb && !srOrderId) {
+      res.status(200).json({ success: true, received: true, message: "Webhook test acknowledged." });
+      return;
+    }
+
+    const rawOrder = await prisma.order.findFirst({
+      where: {
+        OR: [
+          ...(orderNumber ? [{ orderNumber }] : []),
+          ...(awb ? [{ trackingNumber: awb }] : []),
+        ],
+      },
+    });
+
+    if (!rawOrder) {
+      res.status(200).json({ success: true, received: true, message: "Order not matched locally." });
+      return;
+    }
+
+    const existing = await enrichOrderWithShiprocket(rawOrder);
+    const meta = extractShiprocketMeta(existing, existing.shiprocketMeta);
+
+    const rawScans = Array.isArray(body.scans) ? body.scans : [];
+    const activities = rawScans.length
+      ? rawScans.map((s: any) => ({
+          date: String(s?.date || ""),
+          status: String(s?.["sr-status-label"] || s?.status || currentStatus || "UPDATE"),
+          activity: String(s?.activity || s?.status || "Shipment update"),
+          location: String(s?.location || ""),
+        }))
+      : meta.activities;
+
+    const updatedMeta = {
+      ...meta,
+      synced: true,
+      shiprocketOrderId: srOrderId || meta.shiprocketOrderId,
+      shiprocketShipmentId: shipmentId || meta.shiprocketShipmentId,
+      awbCode: awb || meta.awbCode,
+      courierName: body.courier_name ? String(body.courier_name) : meta.courierName,
+      shiprocketStatus: currentStatus ? String(currentStatus) : meta.shiprocketStatus,
+      etd: body.etd ? String(body.etd) : meta.etd,
+      trackingUrl: awb ? `https://shiprocket.co/tracking/${awb}` : meta.trackingUrl,
+      lastTrackedAt: new Date().toISOString(),
+      activities,
+    };
+
+    const mappedStatus = mapShiprocketStatusToOrderStatus(
+      updatedMeta.shiprocketStatus,
+      rawOrder.orderStatus
+    );
+
+    await persistOrderShiprocketState(rawOrder, updatedMeta, {
+      orderStatus: mappedStatus || rawOrder.orderStatus,
+      carrier: updatedMeta.courierName || rawOrder.carrier,
+      trackingNumber: updatedMeta.awbCode || rawOrder.trackingNumber,
+      deliveryEstimate: updatedMeta.etd || rawOrder.deliveryEstimate,
+      trackingTimeline: buildShiprocketTimeline(rawOrder, updatedMeta, mappedStatus),
+    });
+
+    res.status(200).json({ success: true, received: true });
+  } catch (error: any) {
+    console.error("[Shiprocket Webhook Error]:", error);
+    res.status(500).json({ success: false, message: error.message || "Shiprocket webhook failed." });
   }
 };

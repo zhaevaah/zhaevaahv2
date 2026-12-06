@@ -82,51 +82,26 @@ export const DEFAULT_TESTIMONIALS = [
   },
 ];
 
-// Helper to seed if database has zero testimonials
-const autoSeedIfEmpty = async () => {
-  try {
-    const count = await prisma.testimonial.count();
-    if (count === 0) {
-      for (const story of DEFAULT_TESTIMONIALS) {
-        await prisma.testimonial.create({
-          data: story,
-        });
-      }
-    }
-  } catch (err: any) {
-    console.warn("[Testimonial Auto-Seed Note]:", err.message);
-  }
-};
-
 /**
  * GET /api/testimonials
- * Public endpoint to fetch active customer testimonials
+ * Public endpoint to fetch active customer testimonials from database (no dummy fallback)
  */
 export const getTestimonials = async (req: Request, res: Response): Promise<void> => {
   try {
-    let testimonials = await prisma.testimonial.findMany({
+    const testimonials = await prisma.testimonial.findMany({
       where: { isActive: true },
       orderBy: [{ order: "asc" }, { createdAt: "desc" }],
     });
 
-    if (testimonials.length === 0) {
-      await autoSeedIfEmpty();
-      testimonials = await prisma.testimonial.findMany({
-        where: { isActive: true },
-        orderBy: [{ order: "asc" }, { createdAt: "desc" }],
-      });
-    }
-
     res.status(200).json({
       success: true,
-      testimonials: testimonials.length > 0 ? testimonials : DEFAULT_TESTIMONIALS,
+      testimonials,
     });
   } catch (error: any) {
-    console.warn("[Get Testimonials Warning, fallback to defaults]:", error.message);
+    console.warn("[Get Testimonials Error]:", error.message);
     res.status(200).json({
       success: true,
-      testimonials: DEFAULT_TESTIMONIALS,
-      isFallback: true,
+      testimonials: [],
     });
   }
 };
@@ -137,16 +112,9 @@ export const getTestimonials = async (req: Request, res: Response): Promise<void
  */
 export const getAllTestimonialsAdmin = async (req: Request, res: Response): Promise<void> => {
   try {
-    let testimonials = await prisma.testimonial.findMany({
+    const testimonials = await prisma.testimonial.findMany({
       orderBy: [{ order: "asc" }, { createdAt: "desc" }],
     });
-
-    if (testimonials.length === 0) {
-      await autoSeedIfEmpty();
-      testimonials = await prisma.testimonial.findMany({
-        orderBy: [{ order: "asc" }, { createdAt: "desc" }],
-      });
-    }
 
     res.status(200).json({
       success: true,
@@ -192,7 +160,7 @@ export const createTestimonial = async (req: Request, res: Response): Promise<vo
       data: {
         name: String(name).trim(),
         role: role ? String(role).trim() : "Patron",
-        avatar: avatar ? String(avatar).trim() : "/images/avatar_augusta.jpg",
+        avatar: avatar ? String(avatar).trim() : null,
         headline: headline ? String(headline).trim() : "",
         quote: String(quote).trim(),
         rating: rating !== undefined ? Number(rating) : 5,

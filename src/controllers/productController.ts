@@ -1,5 +1,9 @@
 import { Request, Response } from "express";
+import { Prisma } from "@prisma/client";
 import prisma from "../config/prisma";
+import { AuthRequest } from "../middleware/auth";
+
+const hasTagsFieldInClient = Boolean((Prisma as any)?.ProductScalarFieldEnum?.tags);
 
 export const getProducts = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -15,6 +19,7 @@ export const getProducts = async (req: Request, res: Response): Promise<void> =>
       rating,
       metal,
       gemstone,
+      tag,
       sort,
       q,
       isFeatured,
@@ -58,6 +63,15 @@ export const getProducts = async (req: Request, res: Response): Promise<void> =>
       };
     }
 
+    if (hasTagsFieldInClient && tag && String(tag).toLowerCase() !== "all" && String(tag).toLowerCase() !== "all tags") {
+      const t = String(tag).trim();
+      andConditions.push({
+        tags: {
+          hasSome: Array.from(new Set([t, t.toLowerCase(), t.replace(/\b\w/g, (c) => c.toUpperCase())])),
+        },
+      });
+    }
+
     if (minPrice || maxPrice) {
       where.priceNum = {};
       if (minPrice) where.priceNum.gte = parseFloat(String(minPrice));
@@ -80,12 +94,17 @@ export const getProducts = async (req: Request, res: Response): Promise<void> =>
 
     if (q) {
       const searchTerm = String(q).trim();
+      const titleTag = searchTerm.replace(/\b\w/g, (c) => c.toUpperCase());
       andConditions.push({
         OR: [
           { title: { contains: searchTerm, mode: "insensitive" } },
           { description: { contains: searchTerm, mode: "insensitive" } },
           { category: { contains: searchTerm, mode: "insensitive" } },
           { metal: { contains: searchTerm, mode: "insensitive" } },
+          { gemstone: { contains: searchTerm, mode: "insensitive" } },
+          ...(hasTagsFieldInClient
+            ? [{ tags: { hasSome: Array.from(new Set([searchTerm, searchTerm.toLowerCase(), titleTag])) } }]
+            : []),
         ],
       });
     }
@@ -116,10 +135,33 @@ export const getProducts = async (req: Request, res: Response): Promise<void> =>
           orderBy,
           skip,
           take: limit,
+          include: {
+            reviews: {
+              select: { rating: true },
+            },
+          },
         }),
         prisma.product.count({ where }),
       ]);
-      products = dbProducts;
+      products = dbProducts.map((p: any) => {
+        const realReviews = Array.isArray(p.reviews) ? p.reviews : [];
+        const realCount = realReviews.length;
+        const avgRating =
+          realCount > 0
+            ? Number(
+                (
+                  realReviews.reduce((acc: number, r: any) => acc + (Number(r.rating) || 0), 0) /
+                  realCount
+                ).toFixed(1)
+              )
+            : 0;
+        const { reviews: _reviews, ...rest } = p;
+        return {
+          ...rest,
+          reviewsCount: realCount,
+          rating: avgRating,
+        };
+      });
       total = dbTotal;
     } catch (dbErr: any) {
       console.warn("[Database Products Query Warning]:", dbErr.message);
@@ -169,7 +211,7 @@ export const getProductByIdOrSlug = async (req: Request, res: Response): Promise
       include: {
         reviews: {
           orderBy: { createdAt: "desc" },
-          take: 10,
+          take: 50,
         },
       },
     });
@@ -181,7 +223,7 @@ export const getProductByIdOrSlug = async (req: Request, res: Response): Promise
           include: {
             reviews: {
               orderBy: { createdAt: "desc" },
-              take: 10,
+              take: 50,
             },
           },
         });
@@ -195,7 +237,27 @@ export const getProductByIdOrSlug = async (req: Request, res: Response): Promise
       return;
     }
 
-    res.status(200).json({ success: true, product });
+    const realReviews = Array.isArray((product as any).reviews) ? (product as any).reviews : [];
+    const realReviewsCount = realReviews.length;
+    const realRating =
+      realReviewsCount > 0
+        ? Number(
+            (
+              realReviews.reduce((acc: number, r: any) => acc + (Number(r.rating) || 0), 0) /
+              realReviewsCount
+            ).toFixed(1)
+          )
+        : 0;
+
+    res.status(200).json({
+      success: true,
+      product: {
+        ...product,
+        reviews: realReviews,
+        reviewsCount: realReviewsCount,
+        rating: realRating,
+      },
+    });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -316,6 +378,7 @@ export const getCategories = async (req: Request, res: Response): Promise<void> 
         id: c.id,
         name: c.name,
         slug: c.slug,
+        description: c.description || null,
         image: resolveCategoryImagePath(c.name, c.image, c.gender),
         badge: c.badge || null,
         gender: c.gender || "all",
@@ -340,5 +403,130 @@ export const getMensProducts = async (req: Request, res: Response): Promise<void
 export const getWomensProducts = async (req: Request, res: Response): Promise<void> => {
   req.query.gender = "women";
   return getProducts(req, res);
+};
+
+export const getProductReviews = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { idOrSlug } = req.params;
+    const target = await prisma.product.findFirst({
+      where: {
+        OR: [{ slug: idOrSlug }, { id: idOrSlug }],
+      },
+      select: { id: true },
+    }).catch(() => null);
+
+    if (!target) {
+      res.status(404).json({ success: false, message: "Product not found" });
+      return;
+    }
+
+    const reviews = await prisma.review.findMany({
+      where: { productId: target.id },
+      orderBy: { createdAt: "desc" },
+    });
+
+    const reviewsCount = reviews.length;
+    const rating =
+      reviewsCount > 0
+        ? Number(
+            (
+              reviews.reduce((sum: number, r: any) => sum + (Number(r.rating) || 0), 0) /
+              reviewsCount
+            ).toFixed(1)
+          )
+        : 0;
+
+    res.status(200).json({
+      success: true,
+      reviews,
+      reviewsCount,
+      rating,
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const createProductReview = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, message: "Please log in to write a review." });
+      return;
+    }
+
+    const { idOrSlug } = req.params;
+    const { userName, rating, comment } = req.body || {};
+
+    const resolvedUserName = req.user.name?.trim() || (userName ? String(userName).trim() : "");
+    if (!resolvedUserName) {
+      res.status(400).json({ success: false, message: "Name is required." });
+      return;
+    }
+    if (!comment || !String(comment).trim()) {
+      res.status(400).json({ success: false, message: "Review comment is required." });
+      return;
+    }
+
+    const parsedRating = Math.min(5, Math.max(1, Number(rating) || 5));
+
+    const target = await prisma.product.findFirst({
+      where: {
+        OR: [{ slug: idOrSlug }, { id: idOrSlug }],
+      },
+      select: { id: true },
+    }).catch(() => null);
+
+    if (!target) {
+      res.status(404).json({ success: false, message: "Product not found" });
+      return;
+    }
+
+    const review = await prisma.review.create({
+      data: {
+        productId: target.id,
+        userId: req.user.id,
+        userName: resolvedUserName,
+        userAvatar: req.user.avatar || null,
+        rating: parsedRating,
+        comment: String(comment).trim(),
+        verifiedPurchase: false,
+      },
+    });
+
+    const reviews = await prisma.review.findMany({
+      where: { productId: target.id },
+      orderBy: { createdAt: "desc" },
+    });
+
+    const reviewsCount = reviews.length;
+    const avgRating =
+      reviewsCount > 0
+        ? Number(
+            (
+              reviews.reduce((sum: number, r: any) => sum + (Number(r.rating) || 0), 0) /
+              reviewsCount
+            ).toFixed(1)
+          )
+        : 0;
+
+    await prisma.product.update({
+      where: { id: target.id },
+      data: {
+        reviewsCount,
+        rating: avgRating,
+      },
+    });
+
+    res.status(201).json({
+      success: true,
+      message: "Review submitted successfully.",
+      review,
+      reviews,
+      reviewsCount,
+      rating: avgRating,
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
 };
 

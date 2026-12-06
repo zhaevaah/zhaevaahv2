@@ -13,6 +13,9 @@ import {
   updateBanner,
   deleteBanner,
   getAdminOrders,
+  pushOrderToShiprocketAdmin,
+  syncOrderShiprocketStatusAdmin,
+  downloadOrderInvoicePdfAdmin,
   updateOrderStatus,
   updateOrderTracking,
   getAdminUsers,
@@ -70,6 +73,9 @@ router.delete("/coupons/:id", deleteCoupon);
 
 // Order & Tracking Management
 router.get("/orders", getAdminOrders);
+router.get("/orders/:id/invoice/pdf", downloadOrderInvoicePdfAdmin);
+router.post("/orders/:id/shiprocket/push", pushOrderToShiprocketAdmin);
+router.post("/orders/:id/shiprocket/sync", syncOrderShiprocketStatusAdmin);
 router.put("/orders/:id/status", updateOrderStatus);
 router.put("/orders/:id/tracking", updateOrderTracking);
 

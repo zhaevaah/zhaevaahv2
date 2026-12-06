@@ -9,6 +9,13 @@ import {
 import { sendOrderConfirmationEmail } from "../config/mailer";
 import { AuthRequest } from "../middleware/auth";
 import { webhookConfirmedPayments } from "./webhookController";
+import {
+  enrichOrdersWithShiprocket,
+  enrichOrderWithShiprocket,
+  fetchOrderStatusFromShiprocket,
+  persistOrderShiprocketState,
+} from "../services/shiprocketService";
+import { generateOrderInvoicePdfBuffer } from "../services/pdfInvoiceService";
 
 export const createRazorpayOrder = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -109,7 +116,6 @@ export const verifyPaymentAndPlaceOrder = async (req: AuthRequest, res: Response
     }
 
     const orderNumber = clientOrderNumber || `ZH-${Math.floor(10000 + Math.random() * 90000)}`;
-    const trackingNumber = `BLUEDART-AIR-${Math.floor(100000 + Math.random() * 900000)}`;
 
     const initialTimeline = [
       {
@@ -123,14 +129,14 @@ export const verifyPaymentAndPlaceOrder = async (req: AuthRequest, res: Response
       {
         status: "PROCESSING",
         title: "BIS Hallmark & Quality Inspection",
-        description: "Artisans certifying 18kt purity and natural diamond grading.",
+        description: "Artisans certifying purity grading and preparing courier handover.",
         timestamp: "",
         completed: false,
       },
       {
         status: "SHIPPED",
-        title: "Dispatched via BlueDart Air Priority",
-        description: `Insured secure delivery parcel with AWB #${trackingNumber}.`,
+        title: "Awaiting Shiprocket Courier Dispatch",
+        description: "Courier AWB tracking details will update automatically once dispatched.",
         timestamp: "",
         completed: false,
       },
@@ -164,9 +170,9 @@ export const verifyPaymentAndPlaceOrder = async (req: AuthRequest, res: Response
         razorpayPaymentId: razorpayPaymentId || null,
         razorpaySignature: razorpaySignature || null,
         orderStatus: "CONFIRMED",
-        carrier: "BlueDart Air",
-        trackingNumber,
-        deliveryEstimate: "3-4 Business Days",
+        carrier: "Shiprocket (Pending Sync)",
+        trackingNumber: null,
+        deliveryEstimate: "3-5 Business Days",
         giftPackaging: Boolean(giftPackaging),
         giftNote: giftNote || orderNote || null,
         orderNote: orderNote || giftNote || null,
@@ -208,10 +214,12 @@ export const verifyPaymentAndPlaceOrder = async (req: AuthRequest, res: Response
       console.error("[Order Controller] Background email send failed:", emailErr);
     });
 
+    const enrichedOrder = await enrichOrderWithShiprocket(order);
+
     res.status(201).json({
       success: true,
       message: "Order placed successfully! Confirmation email has been sent.",
-      order,
+      order: enrichedOrder,
     });
   } catch (error: any) {
     console.error("[Place Order Error]:", error);
@@ -223,14 +231,45 @@ export const getMyOrders = async (req: AuthRequest, res: Response): Promise<void
   try {
     const userId = req.user!.id;
     const userEmail = req.user!.email.toLowerCase();
+    const shouldRefreshLive = req.query.refresh === "true" || req.query.live === "true";
 
     // Query by userId OR customerEmail
-    const orders = await prisma.order.findMany({
+    const rawOrders = await prisma.order.findMany({
       where: {
         OR: [{ userId }, { customerEmail: userEmail }],
       },
       orderBy: { createdAt: "desc" },
     });
+
+    let orders = await enrichOrdersWithShiprocket(rawOrders);
+
+    if (shouldRefreshLive) {
+      orders = await Promise.all(
+        orders.map(async (ord) => {
+          if (
+            !ord.shiprocketSynced ||
+            ["DELIVERED", "CANCELLED"].includes(String(ord.orderStatus).toUpperCase())
+          ) {
+            return ord;
+          }
+          try {
+            const trackRes = await fetchOrderStatusFromShiprocket(ord);
+            if (trackRes.source !== "local") {
+              return await persistOrderShiprocketState(ord, trackRes.meta, {
+                orderStatus: trackRes.mappedOrderStatus || ord.orderStatus,
+                carrier: trackRes.meta.courierName || ord.carrier,
+                trackingNumber: trackRes.meta.awbCode || ord.trackingNumber,
+                deliveryEstimate: trackRes.meta.etd || ord.deliveryEstimate,
+                trackingTimeline: trackRes.trackingTimeline,
+              });
+            }
+          } catch {
+            // Keep existing enriched order on transient Shiprocket lookup failures
+          }
+          return ord;
+        })
+      );
+    }
 
     res.status(200).json({ success: true, orders });
   } catch (error: any) {
@@ -243,23 +282,213 @@ export const getOrderById = async (req: AuthRequest, res: Response): Promise<voi
     const { idOrNumber } = req.params;
     const isObjectId = /^[0-9a-fA-F]{24}$/.test(idOrNumber);
 
-    const order = await prisma.order.findFirst({
+    const rawOrder = await prisma.order.findFirst({
       where: {
         OR: [
           ...(isObjectId ? [{ id: idOrNumber }] : []),
           { orderNumber: idOrNumber },
+          { trackingNumber: idOrNumber },
         ],
       },
     });
 
-    if (!order) {
+    if (!rawOrder) {
       res.status(404).json({ success: false, message: "Order not found" });
       return;
     }
 
+    const order = await enrichOrderWithShiprocket(rawOrder);
     res.status(200).json({ success: true, order });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * GET /api/orders/track?orderNumber=...&contact=...
+ * GET /api/orders/:idOrNumber/tracking
+ * Fetches live order status & courier timeline from Shiprocket backend for both users and guests.
+ */
+export const trackOrderLive = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const lookupRaw = String(
+      req.params.idOrNumber || req.query.orderNumber || req.query.query || ""
+    ).trim();
+    const contactRaw = String(req.query.contact || "").trim();
+
+    if (!lookupRaw) {
+      res.status(400).json({
+        success: false,
+        message: "Order number or AWB tracking number is required.",
+      });
+      return;
+    }
+
+    const normalizedLookup = lookupRaw.replace(/^#/, "");
+    const isObjectId = /^[0-9a-fA-F]{24}$/.test(normalizedLookup);
+
+    const rawOrder = await prisma.order.findFirst({
+      where: {
+        OR: [
+          ...(isObjectId ? [{ id: normalizedLookup }] : []),
+          { orderNumber: { equals: normalizedLookup, mode: "insensitive" } },
+          { trackingNumber: { equals: normalizedLookup, mode: "insensitive" } },
+        ],
+      },
+    });
+
+    if (!rawOrder) {
+      res.status(404).json({
+        success: false,
+        message: `No order found matching "${normalizedLookup}". Please check your Order ID (e.g. ZH-12345).`,
+      });
+      return;
+    }
+
+    // Optional email/phone match check when contact field is provided by public user
+    if (contactRaw) {
+      const contactLower = contactRaw.toLowerCase();
+      const contactDigits = contactRaw.replace(/\D/g, "").slice(-10);
+      const orderDigits = String(rawOrder.customerPhone || "").replace(/\D/g, "").slice(-10);
+      const emailMatches = rawOrder.customerEmail.toLowerCase() === contactLower;
+      const phoneMatches = Boolean(contactDigits && orderDigits && contactDigits === orderDigits);
+
+      if (!emailMatches && !phoneMatches) {
+        res.status(403).json({
+          success: false,
+          message: "Email or phone number does not match this order.",
+        });
+        return;
+      }
+    }
+
+    let order = await enrichOrderWithShiprocket(rawOrder);
+    let source: "shiprocket_live" | "shiprocket_order" | "local" = "local";
+
+    try {
+      const trackResult = await fetchOrderStatusFromShiprocket(order);
+      source = trackResult.source;
+
+      if (trackResult.source !== "local" || trackResult.meta.synced) {
+        order = await persistOrderShiprocketState(order, trackResult.meta, {
+          orderStatus: trackResult.mappedOrderStatus || order.orderStatus,
+          carrier: trackResult.meta.courierName || order.carrier,
+          trackingNumber: trackResult.meta.awbCode || order.trackingNumber,
+          deliveryEstimate: trackResult.meta.etd || order.deliveryEstimate,
+          trackingTimeline: trackResult.trackingTimeline,
+        });
+      }
+    } catch (srErr: any) {
+      console.warn("[Live Tracking] Shiprocket fetch fallback:", srErr?.message);
+    }
+
+    const isOwner =
+      Boolean(req.user?.id && req.user.id === order.userId) ||
+      Boolean(req.user?.email && req.user.email.toLowerCase() === order.customerEmail.toLowerCase()) ||
+      req.user?.role === "ADMIN";
+
+    const addr = (order.shippingAddress || {}) as Record<string, any>;
+    const sanitizedAddress = isOwner
+      ? addr
+      : {
+          city: addr.city || "",
+          state: addr.state || "",
+          pincode: addr.pincode || addr.zip || "",
+          country: addr.country || "India",
+        };
+
+    res.status(200).json({
+      success: true,
+      source,
+      order: {
+        ...order,
+        customerEmail: isOwner ? order.customerEmail : undefined,
+        customerPhone: isOwner ? order.customerPhone : undefined,
+        shippingAddress: sanitizedAddress,
+      },
+    });
+  } catch (error: any) {
+    console.error("[Track Order Live Error]:", error);
+    res.status(500).json({
+      success: false,
+      message: error.message || "Unable to retrieve live order status.",
+    });
+  }
+};
+
+/**
+ * GET /api/orders/:idOrNumber/invoice/pdf?contact=...
+ * Streams a downloadable PDF Tax Invoice for authenticated owners, admins, or verified order contacts.
+ */
+export const downloadOrderInvoicePdf = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    const { idOrNumber } = req.params;
+    const normalizedLookup = String(idOrNumber || "").trim().replace(/^#/, "");
+    const contactRaw = String(req.query.contact || "").trim();
+
+    if (!normalizedLookup) {
+      res.status(400).json({ success: false, message: "Order number or ID is required." });
+      return;
+    }
+
+    const isObjectId = /^[0-9a-fA-F]{24}$/.test(normalizedLookup);
+    const rawOrder = await prisma.order.findFirst({
+      where: {
+        OR: [
+          ...(isObjectId ? [{ id: normalizedLookup }] : []),
+          { orderNumber: { equals: normalizedLookup, mode: "insensitive" } },
+        ],
+      },
+    });
+
+    if (!rawOrder) {
+      res.status(404).json({ success: false, message: "Order not found." });
+      return;
+    }
+
+    const isOwner =
+      Boolean(req.user?.id && req.user.id === rawOrder.userId) ||
+      Boolean(
+        req.user?.email &&
+          req.user.email.toLowerCase() === rawOrder.customerEmail.toLowerCase()
+      ) ||
+      req.user?.role === "ADMIN";
+
+    let contactVerified = false;
+    if (contactRaw) {
+      const contactLower = contactRaw.toLowerCase();
+      const contactDigits = contactRaw.replace(/\D/g, "").slice(-10);
+      const orderDigits = String(rawOrder.customerPhone || "").replace(/\D/g, "").slice(-10);
+      contactVerified =
+        rawOrder.customerEmail.toLowerCase() === contactLower ||
+        Boolean(contactDigits && orderDigits && contactDigits === orderDigits);
+    }
+
+    if (!isOwner && !contactVerified) {
+      res.status(403).json({
+        success: false,
+        message: "Please sign in or enter your registered email/phone to download the Tax Invoice PDF.",
+      });
+      return;
+    }
+
+    const enrichedOrder = await enrichOrderWithShiprocket(rawOrder);
+    const pdfBuffer = generateOrderInvoicePdfBuffer(enrichedOrder);
+    const filename = `ZHAEVAAH-Invoice-${rawOrder.orderNumber}.pdf`;
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Content-Length", String(pdfBuffer.length));
+    res.status(200).send(pdfBuffer);
+  } catch (error: any) {
+    console.error("[User Invoice PDF Error]:", error);
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to generate PDF invoice.",
+    });
   }
 };
 

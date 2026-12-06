@@ -1,7 +1,19 @@
 import { Response } from "express";
+import { Prisma } from "@prisma/client";
 import prisma from "../config/prisma";
 import { AuthRequest } from "../middleware/auth";
 import { sendTestNotificationEmail } from "../config/mailer";
+import {
+  enrichOrdersWithShiprocket,
+  enrichOrderWithShiprocket,
+  fetchOrderStatusFromShiprocket,
+  persistOrderShiprocketState,
+  pushOrderToShiprocket,
+  buildShiprocketTimeline,
+} from "../services/shiprocketService";
+import { generateOrderInvoicePdfBuffer } from "../services/pdfInvoiceService";
+
+const hasTagsFieldInClient = Boolean((Prisma as any)?.ProductScalarFieldEnum?.tags);
 
 // ==========================================
 // AUDIT LOG HELPER
@@ -69,12 +81,16 @@ export const getAdminProducts = async (req: AuthRequest, res: Response): Promise
     }
     if (search) {
       const s = String(search).trim();
+      const titleTag = s.replace(/\b\w/g, (c) => c.toUpperCase());
       const searchConditions = [
         { title: { contains: s, mode: "insensitive" } },
         { slug: { contains: s, mode: "insensitive" } },
         { metal: { contains: s, mode: "insensitive" } },
         { category: { contains: s, mode: "insensitive" } },
         { gemstone: { contains: s, mode: "insensitive" } },
+        ...(hasTagsFieldInClient
+          ? [{ tags: { hasSome: Array.from(new Set([s, s.toLowerCase(), titleTag])) } }]
+          : []),
       ];
       if (where.OR) {
         where.AND = [
@@ -144,6 +160,17 @@ export const getAdminProducts = async (req: AuthRequest, res: Response): Promise
   }
 };
 
+const normalizeProductTags = (raw: unknown): string[] => {
+  const list = Array.isArray(raw)
+    ? raw
+    : typeof raw === "string"
+    ? raw.split(",")
+    : [];
+  return Array.from(
+    new Set(list.map((t) => String(t).trim()).filter(Boolean))
+  );
+};
+
 export const createProduct = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const {
@@ -160,6 +187,7 @@ export const createProduct = async (req: AuthRequest, res: Response): Promise<vo
       gender = "women",
       metal,
       gemstone = "Natural Diamond",
+      tags = [],
       description,
       aboutItem,
       primaryImage,
@@ -215,6 +243,8 @@ export const createProduct = async (req: AuthRequest, res: Response): Promise<vo
       : (Array.isArray(additionalImages) && additionalImages.length > 0 ? additionalImages : [primaryImage]);
     const cleanGallery = rawGallery.filter((img: any) => typeof img === "string" && img.trim().length > 0);
 
+    const cleanTags = normalizeProductTags(tags);
+
     const product = await prisma.product.create({
       data: {
         title,
@@ -230,6 +260,7 @@ export const createProduct = async (req: AuthRequest, res: Response): Promise<vo
         gender: gender ? String(gender).toLowerCase() : "women",
         metal: metal || "18kt Yellow Gold",
         gemstone: gemstone || "Natural Diamond",
+        ...(hasTagsFieldInClient ? { tags: cleanTags } : {}),
         description: resolvedDesc,
         aboutItem: aboutItem || null,
         primaryImage,
@@ -244,6 +275,8 @@ export const createProduct = async (req: AuthRequest, res: Response): Promise<vo
         soldCount: Number(soldCount),
         soldHours: Number(soldHours),
         viewingCount: Number(viewingCount),
+        rating: 0,
+        reviewsCount: 0,
         isAvailable: Boolean(isAvailable),
         isFeatured: Boolean(isFeatured),
         isBestSeller: Boolean(isBestSeller),
@@ -309,6 +342,9 @@ export const updateProduct = async (req: AuthRequest, res: Response): Promise<vo
     if (body.gender !== undefined) data.gender = String(body.gender).toLowerCase();
     if (body.metal !== undefined) data.metal = String(body.metal);
     if (body.gemstone !== undefined) data.gemstone = String(body.gemstone);
+    if (hasTagsFieldInClient && body.tags !== undefined) {
+      data.tags = normalizeProductTags(body.tags);
+    }
 
     // Description (overviewDescription from editor)
     const desc = body.description !== undefined ? body.description : body.overviewDescription;
@@ -677,9 +713,9 @@ export const deleteBanner = async (req: AuthRequest, res: Response): Promise<voi
 export const getAdminOrders = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
-    const limit = Math.max(1, parseInt(req.query.limit as string, 10) || 20);
+    const limit = Math.max(1, parseInt(req.query.limit as string, 10) || 50);
     const skip = (page - 1) * limit;
-    const { status, paymentStatus, search } = req.query;
+    const { status, paymentStatus, search, syncStatus } = req.query;
 
     const where: any = {};
     if (status && status !== "ALL") {
@@ -697,28 +733,194 @@ export const getAdminOrders = async (req: AuthRequest, res: Response): Promise<v
       ];
     }
 
-    const [orders, total] = await Promise.all([
-      prisma.order.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-        skip,
-        take: limit,
-      }),
-      prisma.order.count({ where }),
-    ]);
+    const rawOrders = await prisma.order.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+    });
+
+    const enrichedAll = await enrichOrdersWithShiprocket(rawOrders);
+    const syncedCount = enrichedAll.filter((o) => o.shiprocketSynced).length;
+    const unsyncedCount = enrichedAll.length - syncedCount;
+
+    const normalizedSyncFilter = String(syncStatus || "ALL").toUpperCase();
+    const filteredOrders =
+      normalizedSyncFilter === "SYNCED"
+        ? enrichedAll.filter((o) => o.shiprocketSynced)
+        : normalizedSyncFilter === "UNSYNCED"
+        ? enrichedAll.filter((o) => !o.shiprocketSynced)
+        : enrichedAll;
+
+    const total = filteredOrders.length;
+    const paginatedOrders = filteredOrders.slice(skip, skip + limit);
 
     res.status(200).json({
       success: true,
-      orders,
+      orders: paginatedOrders,
+      syncCounts: {
+        all: enrichedAll.length,
+        synced: syncedCount,
+        unsynced: unsyncedCount,
+      },
       pagination: {
         total,
         page,
         limit,
-        totalPages: Math.ceil(total / limit),
+        totalPages: Math.max(1, Math.ceil(total / limit)),
       },
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const pushOrderToShiprocketAdmin = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
+    const order = await prisma.order.findFirst({
+      where: {
+        OR: [...(isObjectId ? [{ id }] : []), { orderNumber: id }],
+      },
+    });
+
+    if (!order) {
+      res.status(404).json({ success: false, message: "Order not found." });
+      return;
+    }
+
+    const pushResult = await pushOrderToShiprocket(order);
+    const { meta, awbWarning, alreadySynced } = pushResult;
+
+    const nextStatus =
+      meta.awbCode && ["CONFIRMED", "PROCESSING", "HALLMARKED"].includes(order.orderStatus)
+        ? "SHIPPED"
+        : order.orderStatus === "CONFIRMED"
+        ? "PROCESSING"
+        : order.orderStatus;
+
+    const nextTimeline = buildShiprocketTimeline(order, meta, nextStatus);
+
+    const updatedOrder = await persistOrderShiprocketState(order, meta, {
+      orderStatus: nextStatus,
+      carrier: meta.courierName || "Shiprocket",
+      trackingNumber: meta.awbCode || (meta.shiprocketOrderId ? `SR-${meta.shiprocketOrderId}` : order.trackingNumber),
+      trackingTimeline: nextTimeline,
+    });
+
+    await logAdminAction(
+      "ORDER_SHIPROCKET_PUSHED",
+      "Order",
+      order.orderNumber,
+      req.user?.email || "admin@zhaevaah.com",
+      alreadySynced
+        ? `Order #${order.orderNumber} already synced in Shiprocket (ID: ${meta.shiprocketOrderId})`
+        : `Order #${order.orderNumber} pushed to Shiprocket (Order ID: ${meta.shiprocketOrderId}, Shipment ID: ${meta.shiprocketShipmentId || "N/A"}${meta.awbCode ? `, AWB: ${meta.awbCode}` : ""})`
+    );
+
+    res.status(200).json({
+      success: true,
+      alreadySynced: Boolean(alreadySynced),
+      awbWarning,
+      message: alreadySynced
+        ? `Order #${order.orderNumber} is already synced with Shiprocket.`
+        : `Order #${order.orderNumber} pushed to Shiprocket (ID: ${meta.shiprocketOrderId}).`,
+      order: updatedOrder,
+    });
+  } catch (error: any) {
+    console.error("[Admin Shiprocket Push Error]:", error);
+    res.status(error.statusCode && error.statusCode >= 400 && error.statusCode < 500 ? 400 : 500).json({
+      success: false,
+      message: error.message || "Failed to push order to Shiprocket.",
+    });
+  }
+};
+
+export const syncOrderShiprocketStatusAdmin = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
+    const order = await prisma.order.findFirst({
+      where: {
+        OR: [...(isObjectId ? [{ id }] : []), { orderNumber: id }],
+      },
+    });
+
+    if (!order) {
+      res.status(404).json({ success: false, message: "Order not found." });
+      return;
+    }
+
+    const trackResult = await fetchOrderStatusFromShiprocket(order);
+    const updatedOrder = await persistOrderShiprocketState(order, trackResult.meta, {
+      orderStatus: trackResult.mappedOrderStatus || order.orderStatus,
+      carrier: trackResult.meta.courierName || order.carrier,
+      trackingNumber:
+        trackResult.meta.awbCode ||
+        (trackResult.meta.shiprocketOrderId ? `SR-${trackResult.meta.shiprocketOrderId}` : order.trackingNumber),
+      deliveryEstimate: trackResult.meta.etd || order.deliveryEstimate,
+      trackingTimeline: trackResult.trackingTimeline,
+    });
+
+    await logAdminAction(
+      "ORDER_SHIPROCKET_SYNCED",
+      "Order",
+      order.orderNumber,
+      req.user?.email || "admin@zhaevaah.com",
+      `Synced Shiprocket status for #${order.orderNumber}: ${trackResult.meta.shiprocketStatus || updatedOrder.orderStatus}`
+    );
+
+    res.status(200).json({
+      success: true,
+      source: trackResult.source,
+      message: trackResult.meta.synced
+        ? `Live Shiprocket status: ${trackResult.meta.shiprocketStatus || updatedOrder.orderStatus}`
+        : "Order is not synced with Shiprocket yet.",
+      order: updatedOrder,
+    });
+  } catch (error: any) {
+    console.error("[Admin Shiprocket Sync Error]:", error);
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to sync status from Shiprocket.",
+    });
+  }
+};
+
+export const downloadOrderInvoicePdfAdmin = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
+    const rawOrder = await prisma.order.findFirst({
+      where: {
+        OR: [...(isObjectId ? [{ id }] : []), { orderNumber: id }],
+      },
+    });
+
+    if (!rawOrder) {
+      res.status(404).json({ success: false, message: "Order not found." });
+      return;
+    }
+
+    const enrichedOrder = await enrichOrderWithShiprocket(rawOrder);
+    const pdfBuffer = generateOrderInvoicePdfBuffer(enrichedOrder);
+    const filename = `ZHAEVAAH-Invoice-${rawOrder.orderNumber}.pdf`;
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Content-Length", String(pdfBuffer.length));
+    res.status(200).send(pdfBuffer);
+  } catch (error: any) {
+    console.error("[Admin Invoice PDF Error]:", error);
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to generate PDF invoice.",
+    });
   }
 };
 
@@ -810,10 +1012,12 @@ export const updateOrderStatus = async (req: AuthRequest, res: Response): Promis
       `Order #${currentOrder.orderNumber} marked as ${normalizedStatus}`
     );
 
+    const enrichedOrder = await enrichOrderWithShiprocket(updated);
+
     res.status(200).json({
       success: true,
       message: `Order status updated to ${normalizedStatus}`,
-      order: updated,
+      order: enrichedOrder,
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
@@ -844,10 +1048,12 @@ export const updateOrderTracking = async (req: AuthRequest, res: Response): Prom
       `Tracking AWB updated to ${trackingNumber} (${carrier})`
     );
 
+    const enrichedOrder = await enrichOrderWithShiprocket(updated);
+
     res.status(200).json({
       success: true,
       message: "Tracking information updated successfully.",
-      order: updated,
+      order: enrichedOrder,
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });

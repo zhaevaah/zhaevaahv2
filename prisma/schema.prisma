@@ -86,6 +86,7 @@ model Product {
   gender           String?  @default("women") // "women" | "men" | "unisex"
   metal            String
   gemstone         String
+  tags             String[]
   description      String
   aboutItem        String?
   soldCount        Int      @default(0)
@@ -171,16 +172,23 @@ model Order {
   razorpayOrderId   String?
   razorpayPaymentId String?
   razorpaySignature String?
-  orderStatus       String   @default("CONFIRMED") // "PENDING" | "CONFIRMED" | "PROCESSING" | "HALLMARKED" | "SHIPPED" | "IN_TRANSIT" | "DELIVERED" | "CANCELLED"
-  carrier           String   @default("BlueDart Air")
-  trackingNumber    String?
-  deliveryEstimate  String?
-  giftPackaging     Boolean  @default(false)
-  giftNote          String?
-  orderNote         String?
-  trackingTimeline  Json?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  orderStatus         String    @default("CONFIRMED") // "PENDING" | "CONFIRMED" | "PROCESSING" | "HALLMARKED" | "SHIPPED" | "IN_TRANSIT" | "DELIVERED" | "CANCELLED"
+  carrier             String    @default("BlueDart Air")
+  trackingNumber      String?
+  deliveryEstimate    String?
+  shiprocketOrderId   String?
+  shiprocketShipmentId String?
+  shiprocketAwb       String?
+  shiprocketStatus    String?
+  shiprocketSynced    Boolean   @default(false)
+  shiprocketSyncedAt  DateTime?
+  shiprocketTrackingUrl String?
+  giftPackaging       Boolean   @default(false)
+  giftNote            String?
+  orderNote           String?
+  trackingTimeline    Json?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 }
 
 model Review {

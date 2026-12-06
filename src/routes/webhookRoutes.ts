@@ -3,6 +3,7 @@ import {
   handleRazorpayWebhook,
   getRazorpayWebhookInfo,
   checkPaymentStatus,
+  handleShiprocketWebhook,
 } from "../controllers/webhookController";
 
 const router = Router();
@@ -10,6 +11,7 @@ const router = Router();
 // Webhook endpoints
 router.get("/razorpay", getRazorpayWebhookInfo);
 router.post("/razorpay", handleRazorpayWebhook);
+router.post("/shiprocket", handleShiprocketWebhook);
 
 // Payment confirmation check for frontend
 router.get("/payment-status/:idOrNumber", checkPaymentStatus);

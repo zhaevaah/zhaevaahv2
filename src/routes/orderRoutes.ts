@@ -4,6 +4,8 @@ import {
   verifyPaymentAndPlaceOrder,
   getMyOrders,
   getOrderById,
+  trackOrderLive,
+  downloadOrderInvoicePdf,
 } from "../controllers/orderController";
 import { checkPaymentStatus } from "../controllers/webhookController";
 import { protect, optionalAuth } from "../middleware/auth";
@@ -14,6 +16,9 @@ const router = Router();
 router.post("/razorpay/create", optionalAuth, createRazorpayOrder);
 router.post("/razorpay/verify", optionalAuth, verifyPaymentAndPlaceOrder);
 router.get("/payment-status/:idOrNumber", optionalAuth, checkPaymentStatus);
+router.get("/track", optionalAuth, trackOrderLive);
+router.get("/:idOrNumber/tracking", optionalAuth, trackOrderLive);
+router.get("/:idOrNumber/invoice/pdf", optionalAuth, downloadOrderInvoicePdf);
 
 // User orders
 router.get("/my-orders", protect, getMyOrders);

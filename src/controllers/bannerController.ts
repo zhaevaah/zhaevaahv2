@@ -930,5 +930,159 @@ export const syncMarquee = async (req: Request, res: Response): Promise<void> =>
   }
 };
 
+const DEFAULT_GIFTS_CONFIG = {
+  herBannerEnabled: true,
+  himBannerEnabled: true,
+  herTabLabel: "FOR HER",
+  himTabLabel: "FOR HIM",
+  herStripText: "Curated Diamond Solitaires, Earrings & Heirloom Gifts For Her",
+  himStripText: "Signature Signet Rings, Chains & Architectural Gifts For Him",
+};
+
+const replaceBannerGroup = async (
+  type: string,
+  slides: any[],
+  defaultLink: string,
+  titlePrefix: string
+) => {
+  await prisma.banner.deleteMany({ where: { type } });
+  const created = [];
+  for (let i = 0; i < slides.length; i++) {
+    const s = slides[i];
+    if (!s?.image) continue;
+    const b = await prisma.banner.create({
+      data: {
+        title: s.title || s.alt || `${titlePrefix} Banner Slide ${i + 1}`,
+        subtitle: s.subtitle || null,
+        type,
+        image: String(s.image).trim(),
+        mobileImage: s.mobileImage ? String(s.mobileImage).trim() : null,
+        link: s.link ? String(s.link).trim() : defaultLink,
+        ctaText: s.ctaText ? String(s.ctaText).trim() : "SHOP NOW",
+        badge: s.badge ? String(s.badge).trim() : null,
+        position: i + 1,
+        isActive: s.isActive !== false,
+      },
+    });
+    created.push(b);
+  }
+  return created;
+};
+
+export const getGiftsPageConfig = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const [setting, giftBanners] = await Promise.all([
+      prisma.setting.findUnique({ where: { key: "gifts_page_config" } }).catch(() => null),
+      prisma.banner
+        .findMany({
+          where: { type: { in: ["GIFT_HER", "GIFT_HIM"] }, isActive: true },
+          orderBy: { position: "asc" },
+        })
+        .catch(() => []),
+    ]);
+
+    const stored = (setting?.value as Record<string, any>) || {};
+    const herBanners = giftBanners.filter((b: any) => b.type === "GIFT_HER");
+    const himBanners = giftBanners.filter((b: any) => b.type === "GIFT_HIM");
+
+    const mapBannerToSlide = (b: any) => ({
+      id: b.id,
+      image: b.image,
+      link: b.link,
+      alt: b.title,
+    });
+
+    const config = {
+      ...DEFAULT_GIFTS_CONFIG,
+      ...stored,
+      herSlides:
+        herBanners.length > 0
+          ? herBanners.map(mapBannerToSlide)
+          : Array.isArray(stored.herSlides)
+          ? stored.herSlides
+          : [],
+      himSlides:
+        himBanners.length > 0
+          ? himBanners.map(mapBannerToSlide)
+          : Array.isArray(stored.himSlides)
+          ? stored.himSlides
+          : [],
+    };
+
+    res.status(200).json({
+      success: true,
+      config,
+      herBanners,
+      himBanners,
+    });
+  } catch (error: any) {
+    console.error("[Get Gifts Config Error]:", error);
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to load gifts page config.",
+    });
+  }
+};
+
+export const syncGiftsBanners = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { herSlides = [], himSlides = [], config = {} } = req.body || {};
+    if (!Array.isArray(herSlides) || !Array.isArray(himSlides)) {
+      res.status(400).json({
+        success: false,
+        message: "herSlides and himSlides arrays are required.",
+      });
+      return;
+    }
+
+    const [createdHer, createdHim] = await Promise.all([
+      replaceBannerGroup("GIFT_HER", herSlides, "/gifts/for-her", "Gifts For Her"),
+      replaceBannerGroup("GIFT_HIM", himSlides, "/gifts/for-him", "Gifts For Him"),
+    ]);
+
+    const savedValue = {
+      ...DEFAULT_GIFTS_CONFIG,
+      ...config,
+      herSlides: createdHer.map((b) => ({
+        id: b.id,
+        image: b.image,
+        link: b.link,
+        alt: b.title,
+      })),
+      himSlides: createdHim.map((b) => ({
+        id: b.id,
+        image: b.image,
+        link: b.link,
+        alt: b.title,
+      })),
+      updatedAt: new Date().toISOString(),
+    };
+
+    await prisma.setting.upsert({
+      where: { key: "gifts_page_config" },
+      update: { value: savedValue },
+      create: {
+        key: "gifts_page_config",
+        value: savedValue,
+        description: "Gifts page (For Her & For Him) banners and copy configuration",
+      },
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Gifts page banners and configuration published successfully.",
+      config: savedValue,
+      herBanners: createdHer,
+      himBanners: createdHim,
+    });
+  } catch (error: any) {
+    console.error("[Sync Gifts Banners Error]:", error);
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to sync gifts page.",
+    });
+  }
+};
+
 
 
