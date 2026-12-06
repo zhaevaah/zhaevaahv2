@@ -12,16 +12,16 @@ export default function LatestProducts() {
   const status = useAppSelector((state) => state.products.status);
 
   useEffect(() => {
-    if (products.length === 0) {
-      dispatch(fetchProducts({ limit: 12 }));
+    if (products.length === 0 && status === "idle") {
+      dispatch(fetchProducts({ limit: 20 }));
     }
-  }, [dispatch, products.length]);
+  }, [dispatch, products.length, status]);
 
   const latestProducts = products.slice(0, 5);
 
   return (
     <section id="latest-products" className="w-full py-10 sm:py-14 md:py-18 bg-[#FAF9F7] border-y border-[#EAE3D5]/80">
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6">
         
         {/* Section Heading & Subtitle */}
         <div className="text-center max-w-2xl mx-auto mb-6 sm:mb-8 md:mb-10">
@@ -39,7 +39,7 @@ export default function LatestProducts() {
         ) : latestProducts.length === 0 ? (
           <ProductGridSkeleton count={5} cols={5} />
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 lg:gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-1.5 sm:gap-2 lg:gap-2.5">
             {latestProducts.map((product) => (
               <ProductCard key={product.id || (product as any).slug} product={product} />
             ))}

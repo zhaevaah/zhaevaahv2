@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { apiGetBanners, invalidateApiCache } from "../lib/api";
 
 interface BraceletBannerData {
   subtitle?: string;
@@ -40,29 +41,38 @@ export default function RoseGoldBraceletBanner() {
     };
     loadCustom();
 
-    // Fetch from backend
-    fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"}/banners?type=BRACELET_HOTSELL`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && Array.isArray(data.banners) && data.banners.length > 0) {
-          const b = data.banners[0];
-          setBanner((prev) => ({
-            ...prev,
-            subtitle: b.subtitle || prev.subtitle,
-            title: b.title || prev.title,
-            image: b.image || prev.image,
-            link: b.link || prev.link,
-            cta: b.ctaText || prev.cta,
-          }));
-        }
-      })
-      .catch(() => {});
+    // Fetch from coalesced session-cached backend banners API
+    const fetchWeekly = () => {
+      apiGetBanners("BRACELET_HOTSELL")
+        .then((data) => {
+          if (data?.success && Array.isArray(data.banners) && data.banners.length > 0) {
+            const b = data.banners[0];
+            setBanner((prev) => ({
+              ...prev,
+              subtitle: b.subtitle || prev.subtitle,
+              title: b.title || prev.title,
+              image: b.image || prev.image,
+              link: b.link || prev.link,
+              cta: b.ctaText || prev.cta,
+            }));
+          }
+        })
+        .catch(() => {});
+    };
 
-    window.addEventListener("zhaevaah-home-updated", loadCustom);
-    window.addEventListener("zhaevaah-weeklybanner-updated", loadCustom);
+    fetchWeekly();
+
+    const handleUpdated = () => {
+      invalidateApiCache("/banners");
+      loadCustom();
+      fetchWeekly();
+    };
+
+    window.addEventListener("zhaevaah-home-updated", handleUpdated);
+    window.addEventListener("zhaevaah-weeklybanner-updated", handleUpdated);
     return () => {
-      window.removeEventListener("zhaevaah-home-updated", loadCustom);
-      window.removeEventListener("zhaevaah-weeklybanner-updated", loadCustom);
+      window.removeEventListener("zhaevaah-home-updated", handleUpdated);
+      window.removeEventListener("zhaevaah-weeklybanner-updated", handleUpdated);
     };
   }, []);
 

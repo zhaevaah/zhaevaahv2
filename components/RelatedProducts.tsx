@@ -14,7 +14,7 @@ export default function RelatedProducts() {
 
   return (
     <section className="w-full py-8 sm:py-12 md:py-16 bg-white border-t border-[#EAE6DF]">
-      <div className="max-w-[1360px] mx-auto px-2.5 sm:px-6 lg:px-8">
+      <div className="max-w-[1440px] mx-auto px-2.5 sm:px-5 lg:px-6">
         
         <div className="text-center max-w-xl mx-auto mb-6 sm:mb-10">
           <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-[#B8933F] font-semibold block mb-1">
@@ -25,7 +25,7 @@ export default function RelatedProducts() {
           </h2>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-6 lg:gap-8">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2.5 lg:gap-3">
           {productsToDisplay.map((prod) => (
             <ProductCard key={prod.id} product={prod} />
           ))}

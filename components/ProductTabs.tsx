@@ -1,17 +1,66 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Image from "next/image";
-import { Star, ShieldCheck, Truck, RotateCcw, Award } from "lucide-react";
+import Link from "next/link";
+import { Star, Truck, RotateCcw, LogIn } from "lucide-react";
 import { DetailedProduct } from "../data/products";
+import { apiGetProductReviews, apiCreateProductReview } from "../lib/api";
+import { useStore } from "../context/StoreContext";
+
+interface ProductReview {
+  id: string;
+  userName: string;
+  userAvatar?: string | null;
+  rating: number;
+  comment: string;
+  verifiedPurchase?: boolean;
+  createdAt?: string;
+}
 
 interface ProductTabsProps {
   product?: DetailedProduct | null;
 }
 
 export default function ProductTabs({ product }: ProductTabsProps) {
+  const { isLoggedIn, user, showToast } = useStore();
   const [activeTab, setActiveTab] = useState<"desc" | "info" | "reviews" | "shipping">("desc");
   const [productData, setProductData] = useState<any>(product || {});
+
+  const initialReviews: ProductReview[] = Array.isArray((product as any)?.reviews)
+    ? (product as any).reviews
+    : [];
+
+  const [reviewsList, setReviewsList] = useState<ProductReview[]>(initialReviews);
+  const [reviewCount, setReviewCount] = useState<number>(
+    initialReviews.length || (product?.reviewsCount ?? 0)
+  );
+  const [averageRating, setAverageRating] = useState<number>(
+    initialReviews.length > 0 ? (product?.rating ?? 0) : 0
+  );
+  const [isLoadingReviews, setIsLoadingReviews] = useState(false);
+
+  // Inline Write A Review form state
+  const [showReviewForm, setShowReviewForm] = useState(false);
+  const [reviewerName, setReviewerName] = useState("");
+  const [reviewerRating, setReviewerRating] = useState(5);
+  const [reviewerComment, setReviewerComment] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+
+  useEffect(() => {
+    if (user?.name && !reviewerName) {
+      setReviewerName(user.name);
+    }
+  }, [user?.name, reviewerName]);
+
+  useEffect(() => {
+    const handleOpenReviewsTab = () => {
+      setActiveTab("reviews");
+    };
+    window.addEventListener("zhaevaah-open-reviews-tab", handleOpenReviewsTab);
+    return () => window.removeEventListener("zhaevaah-open-reviews-tab", handleOpenReviewsTab);
+  }, []);
 
   useEffect(() => {
     if (!product) return;
@@ -28,15 +77,81 @@ export default function ProductTabs({ product }: ProductTabsProps) {
           localStorage.removeItem(idKey);
           if (slugKey) localStorage.removeItem(slugKey);
         } else {
-          setProductData((prev: any) => ({ ...prev, ...parsed }));
+          // Never override live backend review metrics with local cache
+          const { reviewsCount: _rc, rating: _r, ...rest } = parsed;
+          setProductData((prev: any) => ({ ...prev, ...rest }));
         }
       }
     } catch {}
   }, [product?.id, product?.slug]);
 
+  const fetchReviews = useCallback(async () => {
+    if (!product) return;
+    const key = (product as any).slug || product.id;
+    try {
+      setIsLoadingReviews(true);
+      const res = await apiGetProductReviews(key);
+      if (res?.success) {
+        const fetched: ProductReview[] = Array.isArray(res.reviews) ? res.reviews : [];
+        setReviewsList(fetched);
+        setReviewCount(typeof res.reviewsCount === "number" ? res.reviewsCount : fetched.length);
+        setAverageRating(typeof res.rating === "number" ? res.rating : 0);
+      }
+    } catch {
+    } finally {
+      setIsLoadingReviews(false);
+    }
+  }, [product?.id, (product as any)?.slug]);
+
+  useEffect(() => {
+    fetchReviews();
+  }, [fetchReviews]);
+
   if (!product) return null;
 
   const p = { ...product, ...productData };
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setReviewError("");
+    if (!isLoggedIn || !user) {
+      setReviewError("Please sign in to write a review.");
+      showToast("Please sign in to write a review.");
+      return;
+    }
+    const finalName = reviewerName.trim() || user.name?.trim() || "";
+    if (!finalName || !reviewerComment.trim()) {
+      setReviewError("Please enter your name and review comment.");
+      return;
+    }
+
+    const key = (product as any).slug || product.id;
+    try {
+      setSubmittingReview(true);
+      const res = await apiCreateProductReview(key, {
+        userName: finalName,
+        rating: reviewerRating,
+        comment: reviewerComment.trim(),
+      });
+      if (res?.success) {
+        const updatedReviews: ProductReview[] = Array.isArray(res.reviews) ? res.reviews : [];
+        setReviewsList(updatedReviews);
+        setReviewCount(typeof res.reviewsCount === "number" ? res.reviewsCount : updatedReviews.length);
+        setAverageRating(typeof res.rating === "number" ? res.rating : reviewerRating);
+        setReviewerRating(5);
+        setReviewerComment("");
+        setShowReviewForm(false);
+        showToast("Thank you! Your review has been published.");
+        window.dispatchEvent(new Event("zhaevaah-reviews-updated"));
+      } else {
+        setReviewError(res?.message || "Failed to submit review.");
+      }
+    } catch (err: any) {
+      setReviewError(err?.message || "Failed to submit review.");
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
 
   const hallmarkHighlights: string[] = p.hallmarkHighlights?.length
     ? p.hallmarkHighlights
@@ -52,16 +167,19 @@ export default function ProductTabs({ product }: ProductTabsProps) {
     : product.specifications || [];
 
   return (
-    <section className="w-full bg-[#FAF9F7] border-y border-[#EAE3D5]/80 py-12 lg:py-16 font-poppins">
+    <section
+      id="product-tabs"
+      className="w-full bg-[#FAF9F7] border-y border-[#EAE3D5]/80 py-10 sm:py-12 lg:py-16 font-poppins scroll-mt-20"
+    >
       <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
         
-        {/* Tab Headers */}
-        <div className="border-b border-[#EAE3D5] mb-8 sm:mb-12">
-          <div className="flex items-center justify-start sm:justify-center gap-3 sm:gap-6 md:gap-10 overflow-x-auto no-scrollbar scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden px-1 sm:px-0">
+        {/* Tab Headers (Always visible & tappable on small screens) */}
+        <div className="border-b border-[#EAE3D5] mb-6 sm:mb-10 md:mb-12">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:gap-6 md:gap-10 px-1 sm:px-0">
             {[
               { id: "desc", fullLabel: "Description", shortLabel: "Description" },
               { id: "info", fullLabel: "Additional Information", shortLabel: "Specifications" },
-              { id: "reviews", fullLabel: `Reviews (${p.reviewsCount || 1})`, shortLabel: `Reviews (${p.reviewsCount || 1})` },
+              { id: "reviews", fullLabel: `Reviews (${reviewCount})`, shortLabel: `Reviews (${reviewCount})` },
               { id: "shipping", fullLabel: "Shipping & Return", shortLabel: "Shipping" },
             ].map((tab) => {
               const isActive = activeTab === tab.id;
@@ -123,23 +241,27 @@ export default function ProductTabs({ product }: ProductTabsProps) {
               </div>
             </div>
 
-            {/* Feature Banner */}
-            <div className="pt-8">
-              <div className="bg-white rounded-xs border border-[#EAE3D5] p-6 sm:p-10 text-center overflow-hidden">
-                <h3 className="font-montserrat text-2xl sm:text-3xl lg:text-[36px] font-normal text-[#1C1208] tracking-tight mb-8">
-                  {p.spotlightTitle || "Sterling Silver Rose Gold Love Beckons Ring"}
-                </h3>
-                <div className="relative w-full aspect-[21/9] max-h-[360px] mx-auto">
-                  <Image
-                    src={p.spotlightImage || "/images/ring_beckons_banner.jpg"}
-                    alt={p.spotlightTitle || "Sterling Silver Rose Gold Love Beckons Ring Collection"}
-                    fill
-                    sizes="(max-width: 768px) 100vw, 800px"
-                    className="object-contain"
-                  />
+            {/* Feature Banner (Only shown when configured with an image) */}
+            {p.spotlightImage && (
+              <div className="pt-8">
+                <div className="bg-white rounded-xs border border-[#EAE3D5] p-6 sm:p-10 text-center overflow-hidden">
+                  {p.spotlightTitle && (
+                    <h3 className="font-montserrat text-2xl sm:text-3xl lg:text-[36px] font-normal text-[#1C1208] tracking-tight mb-8">
+                      {p.spotlightTitle}
+                    </h3>
+                  )}
+                  <div className="relative w-full aspect-[21/9] max-h-[360px] mx-auto">
+                    <Image
+                      src={p.spotlightImage}
+                      alt={p.spotlightTitle || p.title || "Collection Spotlight"}
+                      fill
+                      sizes="(max-width: 768px) 100vw, 800px"
+                      className="object-contain"
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
         )}
 
@@ -163,50 +285,169 @@ export default function ProductTabs({ product }: ProductTabsProps) {
         {/* Tab 3: Reviews */}
         {activeTab === "reviews" && (
           <div className="max-w-3xl mx-auto animate-fadeIn space-y-6">
-            <div className="flex items-center justify-between border-b border-[#EAE3D5] pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#EAE3D5] pb-4">
               <div>
                 <h3 className="font-montserrat text-lg font-semibold text-[#1C1208]">
-                  Customer Reviews ({p.reviewsCount || 1})
+                  Customer Reviews ({reviewCount})
                 </h3>
                 <div className="flex items-center gap-2 mt-1">
                   <div className="flex text-[#E69C24]">
                     {[...Array(5)].map((_, i) => (
-                      <Star key={i} className="w-4 h-4 fill-[#E69C24]" />
+                      <Star
+                        key={i}
+                        className={`w-4 h-4 ${
+                          reviewCount > 0 && i < Math.floor(averageRating)
+                            ? "fill-[#E69C24]"
+                            : "stroke-[1.6]"
+                        }`}
+                      />
                     ))}
                   </div>
                   <span className="text-xs text-[#767069]">
-                    {p.rating || "4.8"} out of 5 based on {p.reviewsCount || 24} verified buyers
+                    {reviewCount > 0
+                      ? `${averageRating.toFixed(1)} out of 5 based on ${reviewCount} customer ${reviewCount === 1 ? "review" : "reviews"}`
+                      : "No reviews yet"}
                   </span>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => alert("Write a review form dialog")}
-                className="px-4 py-2 border border-[#B8933F] text-[#B8933F] hover:bg-[#B8933F] hover:text-white text-xs uppercase tracking-wider font-medium transition-colors cursor-pointer"
-              >
-                Write A Review
-              </button>
+              {isLoggedIn && user ? (
+                <button
+                  type="button"
+                  onClick={() => setShowReviewForm((prev) => !prev)}
+                  className="w-full sm:w-auto px-4 py-2.5 sm:py-2 border border-[#B8933F] text-[#B8933F] hover:bg-[#B8933F] hover:text-white text-xs uppercase tracking-wider font-semibold transition-colors cursor-pointer text-center"
+                >
+                  {showReviewForm ? "Cancel" : "Write A Review"}
+                </button>
+              ) : (
+                <Link
+                  href="/auth"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 border border-[#B8933F] text-[#B8933F] hover:bg-[#B8933F] hover:text-white text-xs uppercase tracking-wider font-semibold transition-colors"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Log In to Write Review</span>
+                </Link>
+              )}
             </div>
 
-            <div className="space-y-4">
-              <div className="p-4 bg-white border border-[#EAE3D5] rounded-xs">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-[#1C1208]">Pooja Singhania</span>
-                    <span className="text-[10px] bg-[#E8F5E9] text-[#2E7D32] px-1.5 py-0.5 rounded">Verified Buyer</span>
+            {showReviewForm && isLoggedIn && user && (
+              <form
+                onSubmit={handleSubmitReview}
+                className="p-4 sm:p-5 bg-white border border-[#EAE3D5] rounded-xs space-y-4 text-xs"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#1C1208] mb-1.5">
+                      Your Name
+                    </label>
+                    <input
+                      type="text"
+                      value={reviewerName}
+                      onChange={(e) => setReviewerName(e.target.value)}
+                      placeholder="Enter your name"
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-[#DDD5C7] rounded-xs bg-[#FAF9F7] focus:outline-none focus:border-[#B8933F]"
+                      required
+                    />
                   </div>
-                  <span className="text-[11px] text-[#888]">November 2026</span>
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#1C1208] mb-1.5">
+                      Rating
+                    </label>
+                    <div className="flex items-center gap-2 sm:gap-1.5 py-1">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => setReviewerRating(star)}
+                          className="p-1.5 sm:p-0.5 cursor-pointer touch-manipulation"
+                          aria-label={`Rate ${star} stars`}
+                        >
+                          <Star
+                            className={`w-6 h-6 sm:w-5 sm:h-5 text-[#E69C24] ${
+                              star <= reviewerRating ? "fill-[#E69C24]" : "stroke-[1.6]"
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-                <div className="flex text-[#E69C24] mb-2">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-3 h-3 fill-[#E69C24]" />
-                  ))}
+
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#1C1208] mb-1.5">
+                    Your Review
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={reviewerComment}
+                    onChange={(e) => setReviewerComment(e.target.value)}
+                    placeholder="Share your experience with this jewellery piece..."
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-[#DDD5C7] rounded-xs bg-[#FAF9F7] focus:outline-none focus:border-[#B8933F]"
+                    required
+                  />
                 </div>
-                <p className="text-xs text-[#6E675F]">
-                  Absolutely breathtaking sparkle! The natural blue topaz is rich in color and the halo diamonds have immense fire. Arrived securely packed with certificate in 3 days.
-                </p>
+
+                {reviewError && (
+                  <p className="text-red-600 text-xs">{reviewError}</p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={submittingReview}
+                  className="w-full sm:w-auto px-5 py-3 sm:py-2.5 bg-[#B8933F] hover:bg-[#9E792B] disabled:opacity-50 text-white text-xs uppercase tracking-wider font-semibold transition-colors cursor-pointer"
+                >
+                  {submittingReview ? "Submitting..." : "Submit Review"}
+                </button>
+              </form>
+            )}
+
+            {isLoadingReviews && reviewsList.length === 0 ? (
+              <div className="py-8 text-center text-xs text-[#767069]">
+                Loading reviews...
               </div>
-            </div>
+            ) : reviewsList.length === 0 ? (
+              <div className="p-8 bg-white border border-[#EAE3D5] rounded-xs text-center text-xs text-[#767069]">
+                There are no reviews for this product yet. Be the first to write one.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {reviewsList.map((rev) => (
+                  <div key={rev.id} className="p-4 bg-white border border-[#EAE3D5] rounded-xs">
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-[#1C1208]">
+                          {rev.userName}
+                        </span>
+                        {rev.verifiedPurchase && (
+                          <span className="text-[10px] bg-[#E8F5E9] text-[#2E7D32] px-1.5 py-0.5 rounded">
+                            Verified Buyer
+                          </span>
+                        )}
+                      </div>
+                      {rev.createdAt && (
+                        <span className="text-[11px] text-[#888]">
+                          {new Date(rev.createdAt).toLocaleDateString("en-IN", {
+                            year: "numeric",
+                            month: "long",
+                            day: "numeric",
+                          })}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex text-[#E69C24] mb-2">
+                      {[...Array(5)].map((_, i) => (
+                        <Star
+                          key={i}
+                          className={`w-3 h-3 ${
+                            i < Math.round(rev.rating || 0) ? "fill-[#E69C24]" : "stroke-[1.6]"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <p className="text-xs text-[#6E675F]">{rev.comment}</p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

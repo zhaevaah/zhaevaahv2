@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import Image from "next/image";
 import { X, Printer, Download, ShieldCheck, CheckCircle2, Award, FileText } from "lucide-react";
+import { apiDownloadOrderInvoicePdf } from "../lib/api";
 
 interface InvoiceOrderItem {
   id: string;
@@ -79,6 +80,7 @@ export default function OrderInvoiceModal({
   onClose,
 }: OrderInvoiceModalProps) {
   const printRef = useRef<HTMLDivElement>(null);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   if (!isOpen || !order) return null;
 
@@ -119,6 +121,19 @@ export default function OrderInvoiceModal({
     window.print();
   };
 
+  const handleDownloadPdf = async () => {
+    setIsDownloadingPdf(true);
+    try {
+      const targetId = String(order.orderNumber || order.id);
+      const res = await apiDownloadOrderInvoicePdf(targetId, user?.email);
+      if (!res.success) {
+        window.print();
+      }
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
       {/* Container */}
@@ -135,11 +150,20 @@ export default function OrderInvoiceModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              disabled={isDownloadingPdf}
+              onClick={handleDownloadPdf}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#B8933F] hover:bg-[#9E792B] disabled:opacity-60 text-white text-[11px] sm:text-xs font-semibold rounded-full shadow-xs transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{isDownloadingPdf ? "Downloading..." : "Download PDF"}</span>
+            </button>
+            <button
+              type="button"
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#B8933F] hover:bg-[#9E792B] text-white text-[11px] sm:text-xs font-semibold rounded-full shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white text-[11px] sm:text-xs font-medium rounded-full transition-colors cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print / Download PDF</span>
+              <span className="hidden sm:inline">Print</span>
             </button>
             <button
               type="button"

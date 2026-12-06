@@ -5,6 +5,7 @@ import {
   apiGoogleLogin,
   apiLogout,
   apiGetMe,
+  isJwtTokenExpired,
 } from "../../lib/api";
 import { UserProfile } from "../../context/StoreContext";
 
@@ -20,7 +21,7 @@ const getInitialToken = (): string | null => {
   if (typeof window !== "undefined") {
     try {
       const token = localStorage.getItem("zhaevaah_token");
-      if (token === "demo-token-12345") {
+      if (!token || isJwtTokenExpired(token)) {
         localStorage.removeItem("zhaevaah_token");
         localStorage.removeItem("zhaevaah_user");
         return null;
@@ -37,7 +38,7 @@ const getInitialUser = (): UserProfile | null => {
   if (typeof window !== "undefined") {
     try {
       const token = localStorage.getItem("zhaevaah_token");
-      if (!token || token === "demo-token-12345") {
+      if (!token || isJwtTokenExpired(token)) {
         localStorage.removeItem("zhaevaah_token");
         localStorage.removeItem("zhaevaah_user");
         return null;

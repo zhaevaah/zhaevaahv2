@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import { fetchBanners } from "../redux/slices/bannersSlice";
+import { getCachedBanners, invalidateApiCache } from "../lib/api";
 import HeroSkeleton from "./skeletons/HeroSkeleton";
 
 interface Slide {
@@ -49,18 +50,33 @@ export default function HeroCarousel() {
   const [slides, setSlides] = useState<Slide[]>(SLIDES);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [isReady, setIsReady] = useState(false);
+  const [isReady, setIsReady] = useState(Boolean(dbBanners && dbBanners.length > 0));
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const touchStartX = useRef<number | null>(null);
   const touchEndX = useRef<number | null>(null);
 
   useEffect(() => {
-    dispatch(fetchBanners("HERO"));
+    const cachedHero = getCachedBanners("HERO");
+    if (cachedHero?.success || (dbBanners && dbBanners.length > 0)) {
+      setIsReady(true);
+    }
+    if (bannersStatus === "idle" || (!cachedHero && dbBanners.length === 0)) {
+      dispatch(fetchBanners("HERO"));
+    }
     const timer = setTimeout(() => {
       setIsReady(true);
     }, 450);
-    return () => clearTimeout(timer);
-  }, [dispatch]);
+
+    const handleRefresh = () => {
+      invalidateApiCache("/banners");
+      dispatch(fetchBanners("HERO"));
+    };
+    window.addEventListener("zhaevaah-home-updated", handleRefresh);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("zhaevaah-home-updated", handleRefresh);
+    };
+  }, [dispatch, bannersStatus, dbBanners]);
 
   useEffect(() => {
     if (bannersStatus === "succeeded" || bannersStatus === "failed") {
@@ -194,8 +210,6 @@ export default function HeroCarousel() {
     >
       {/* ── Responsive Dual-Ratio Container: Small Screen (same height as Top Deals: 75vh, min 580px) / Desktop 21:9 Widescreen ── */}
       <div className="relative w-full h-[75vh] sm:h-[82vh] min-h-[580px] sm:min-h-[640px] max-h-[920px] md:h-auto md:min-h-0 md:max-h-none md:aspect-[21/9] lg:aspect-[2.4/1] overflow-hidden bg-[#181512]">
-        {/* Ambient Shimmer Underlay */}
-        <div className="absolute inset-0 skeleton-shimmer z-0 pointer-events-none" />
 
         {slides.map((slide, index) => {
           const isCurrent = index === currentSlide;
@@ -220,8 +234,7 @@ export default function HeroCarousel() {
                       fill
                       priority={index === 0}
                       loading={index === 0 ? undefined : "lazy"}
-                      quality={95}
-                      unoptimized={Boolean(slide.mobileImage && (slide.mobileImage.startsWith("http://") || slide.mobileImage.startsWith("https://")))}
+                      quality={90}
                       sizes="(max-width: 768px) 100vw, 1px"
                       className="object-cover object-center"
                     />
@@ -233,8 +246,7 @@ export default function HeroCarousel() {
                       fill
                       priority={index === 0}
                       loading={index === 0 ? undefined : "lazy"}
-                      quality={95}
-                      unoptimized={Boolean(slide.image && (slide.image.startsWith("http://") || slide.image.startsWith("https://")))}
+                      quality={90}
                       sizes="(min-width: 769px) 100vw, 1px"
                       className="object-cover object-center"
                     />
@@ -247,8 +259,7 @@ export default function HeroCarousel() {
                   fill
                   priority={index === 0}
                   loading={index === 0 ? undefined : "lazy"}
-                  quality={95}
-                  unoptimized={Boolean(slide.image && (slide.image.startsWith("http://") || slide.image.startsWith("https://")))}
+                  quality={90}
                   sizes="100vw"
                   className="object-cover object-center"
                 />

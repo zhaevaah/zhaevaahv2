@@ -3,8 +3,6 @@ import Header from "../../../components/Header";
 import Footer from "../../../components/Footer";
 import ProductDetailView from "../../../components/ProductDetailView";
 import ProductTabs from "../../../components/ProductTabs";
-import LifestyleEditsSection from "../../../components/LifestyleEditsSection";
-import ClientReviews from "../../../components/ClientReviews";
 import RelatedProducts from "../../../components/RelatedProducts";
 import CartDrawer from "../../../components/CartDrawer";
 import QuickViewModal from "../../../components/QuickViewModal";
@@ -46,8 +44,6 @@ export default async function DynamicProductPage({
             <>
               <ProductDetailView product={product} />
               <ProductTabs product={product} />
-              <LifestyleEditsSection />
-              <ClientReviews />
               <RelatedProducts />
             </>
           ) : (

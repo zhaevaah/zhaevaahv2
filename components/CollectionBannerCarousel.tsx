@@ -103,8 +103,6 @@ export default function CollectionBannerCarousel({
     >
       {/* Sleek Compact Banner Container - Image Only (Adjusted Height) */}
       <div className="relative w-full h-[145px] sm:h-[195px] md:h-[235px] lg:h-[270px] xl:h-[295px] rounded-xl sm:rounded-2xl overflow-hidden bg-[#181512] border border-[#EAE3D5] shadow-xs">
-        {/* Shimmer underlay for smooth image transitions */}
-        <div className="absolute inset-0 skeleton-shimmer z-0 pointer-events-none" />
         {activeSlides.map((slide, idx) => {
           const isCurrent = idx === currentIndex;
           const content = (
@@ -120,8 +118,7 @@ export default function CollectionBannerCarousel({
                 fill
                 priority={idx === 0}
                 loading={idx === 0 ? undefined : "lazy"}
-                quality={95}
-                unoptimized={Boolean(slide.image && (slide.image.startsWith("http://") || slide.image.startsWith("https://")))}
+                quality={90}
                 sizes="(max-width: 640px) 100vw, (max-width: 1024px) 100vw, 1920px"
                 className="object-cover object-center w-full h-full"
               />

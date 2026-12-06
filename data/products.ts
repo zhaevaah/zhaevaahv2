@@ -9,6 +9,7 @@ export interface DetailedProduct extends Product {
   brand: string;
   metal?: string;
   gemstone?: string;
+  tags?: string[];
   soldCount: number;
   soldHours: number;
   stock: number;
@@ -128,15 +129,15 @@ export function getProductById(id: string): DetailedProduct | null {
     priceNum: found.priceNum,
     originalPrice: found.originalPrice,
     discountBadge: getProductDiscountPercentage(found),
-    rating: found.rating || 5.0,
-    reviewsCount: found.reviewsCount || 18,
+    rating: found.reviewsCount ? (found.rating || 0) : 0,
+    reviewsCount: found.reviewsCount ?? 0,
     category: found.category,
     metal: found.metal || "18kt Yellow Gold",
     gemstone: found.gemstone || "Natural Diamond",
     stock: stockCount,
-    soldCount: (found as any).soldCount || 7,
-    soldHours: (found as any).soldHours || 24,
-    viewingCount: (found as any).viewingCount || 16,
+    soldCount: (found as any).soldCount ?? 0,
+    soldHours: (found as any).soldHours ?? 24,
+    viewingCount: (found as any).viewingCount ?? 0,
     primaryImage: found.primaryImage,
     hoverImage: found.hoverImage,
     galleryImages: found.additionalImages || [found.primaryImage],

@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
-import Image from "next/image";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { Check, Copy, ArrowRight } from "lucide-react";
-import { apiGetBanners } from "../lib/api";
+import { apiGetBanners, getCachedBanners, invalidateApiCache } from "../lib/api";
 
 interface MarqueeItem {
   id: string;
@@ -46,7 +45,8 @@ export default function MarqueePromoStrip() {
 
   const loadFromBackend = useCallback(async () => {
     try {
-      const res = await apiGetBanners("MARQUEE");
+      const cached = getCachedBanners("MARQUEE");
+      const res = cached || (await apiGetBanners("MARQUEE"));
       if (res?.success && Array.isArray(res.banners)) {
         const mapped: MarqueeItem[] = res.banners
           .filter((b: any) => b && (b.title || b.headline))
@@ -73,6 +73,7 @@ export default function MarqueePromoStrip() {
     loadFromBackend();
 
     const handleRefresh = () => {
+      invalidateApiCache("/banners");
       loadFromBackend();
     };
 
@@ -97,18 +98,13 @@ export default function MarqueePromoStrip() {
   const renderItem = (item: MarqueeItem, keyPrefix: string) => (
     <div
       key={`${keyPrefix}-${item.id}`}
-      className="inline-flex items-center gap-2 sm:gap-2.5 md:gap-3.5 px-3 sm:px-5 md:px-6 py-1.5 sm:py-2 text-[10.5px] sm:text-[11.5px] md:text-xs whitespace-nowrap text-white group/item"
+      className="inline-flex shrink-0 items-center gap-2 sm:gap-2.5 md:gap-3.5 px-3 sm:px-5 md:px-6 py-1.5 sm:py-2 text-[10.5px] sm:text-[11.5px] md:text-xs whitespace-nowrap text-white group/item"
     >
-      {/* Decorative Brand Emblem Separator */}
-      <span className="flex items-center gap-1.5 select-none flex-shrink-0">
-    
-        <Image
-          src="/favicon-32x32.png"
-          alt="•"
-          width={14}
-          height={14}
-          className="w-3 h-3 sm:w-3.5 sm:h-3.5 object-contain opacity-90"
-        />
+      {/* Lightweight Vector Brand Diamond Separator (Zero Bitmap Overhead) */}
+      <span className="flex items-center justify-center select-none flex-shrink-0 text-[#B8933F]" aria-hidden="true">
+        <svg viewBox="0 0 12 12" className="w-2.5 h-2.5 fill-current opacity-90">
+          <path d="M6 0L7.7 4.3L12 6L7.7 7.7L6 12L4.3 7.7L0 6L4.3 4.3Z" />
+        </svg>
       </span>
 
       {/* Category Tag */}
@@ -156,6 +152,13 @@ export default function MarqueePromoStrip() {
     </div>
   );
 
+  // Ensure enough items per track without inflating mobile GPU texture size
+  const trackHalf = useMemo(() => {
+    if (items.length === 0) return [];
+    const repeatCount = items.length < 4 ? Math.ceil(4 / items.length) : 1;
+    return Array.from({ length: repeatCount }, () => items).flat();
+  }, [items]);
+
   if (isLoading) {
     return (
       <div
@@ -171,33 +174,36 @@ export default function MarqueePromoStrip() {
     );
   }
 
-  if (items.length === 0) {
+  if (trackHalf.length === 0) {
     return null;
   }
 
-  // Repeat short item lists so each loop half fills ultra-wide displays seamlessly
-  const repeatCount = Math.max(1, Math.ceil(6 / items.length));
-  const trackHalf = Array.from({ length: repeatCount }, () => items).flat();
-  const durationSeconds = Math.max(58, trackHalf.length * 10);
+  const durationSeconds = Math.max(46, trackHalf.length * 9);
 
   return (
     <div
-      className="relative w-full bg-[#0B0A09] border-y border-[#B8933F]/30 overflow-hidden select-none py-0.5 sm:py-1 group"
+      className="relative w-full bg-[#0B0A09] border-y border-[#B8933F]/30 overflow-hidden select-none py-0.5 sm:py-1 marquee-wrapper"
       aria-label="Promotional announcements and coupons"
     >
       {/* Left Gradient Mask for smooth entry fade */}
-      <div className="pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-16 md:w-20 bg-gradient-to-r from-[#0B0A09] via-[#0B0A09]/80 to-transparent z-10" />
+      <div className="pointer-events-none absolute inset-y-0 left-0 w-6 sm:w-16 md:w-20 bg-gradient-to-r from-[#0B0A09] via-[#0B0A09]/80 to-transparent z-10" />
 
       {/* Right Gradient Mask for smooth exit fade */}
-      <div className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:w-16 md:w-20 bg-gradient-to-l from-[#0B0A09] via-[#0B0A09]/80 to-transparent z-10" />
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-6 sm:w-16 md:w-20 bg-gradient-to-l from-[#0B0A09] via-[#0B0A09]/80 to-transparent z-10" />
 
-      {/* Continuous Marquee Track (Double loop for seamless scroll) */}
+      {/* Dual GPU-Composited Tracks (Each shifts -100% in sync without texture bloat or mobile stutter) */}
       <div
-        className="animate-marquee-scroll flex items-center"
+        className="animate-marquee-track"
         style={{ animationDuration: `${durationSeconds}s` }}
       >
-        {trackHalf.map((item, idx) => renderItem(item, `first-${idx}`))}
-        {trackHalf.map((item, idx) => renderItem(item, `second-${idx}`))}
+        {trackHalf.map((item, idx) => renderItem(item, `a-${idx}`))}
+      </div>
+      <div
+        className="animate-marquee-track"
+        aria-hidden="true"
+        style={{ animationDuration: `${durationSeconds}s` }}
+      >
+        {trackHalf.map((item, idx) => renderItem(item, `b-${idx}`))}
       </div>
     </div>
   );

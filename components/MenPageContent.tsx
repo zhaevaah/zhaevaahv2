@@ -22,6 +22,14 @@ import {
 import CollectionBannerCarousel from "./CollectionBannerCarousel";
 import ProductCard from "./ProductCard";
 import ProductGridSkeleton from "./skeletons/ProductGridSkeleton";
+import PriceRangeSlider, {
+  DEFAULT_PRICE_RANGE,
+  formatPriceRangeLabel,
+  isPriceRangeActive,
+  parsePriceParamToRange,
+} from "./PriceRangeSlider";
+import TagFilterSection from "./TagFilterSection";
+import { getAvailableFilterTags, matchesProductTag } from "../lib/productTags";
 import { MENS_CATEGORIES, CatalogProduct } from "../data/products";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import { fetchMensProducts, fetchCategories } from "../redux/slices/productsSlice";
@@ -30,7 +38,7 @@ import {
   CollectionPageConfig,
   DEFAULT_MENS_PAGE_CONFIG,
 } from "../lib/collectionPageConfig";
-import { apiGetBanners } from "../lib/api";
+import { apiGetBanners, getCachedBanners, invalidateApiCache } from "../lib/api";
 
 const ITEMS_PER_PAGE = 20;
 
@@ -63,7 +71,8 @@ function MenContentInner() {
   const [selectedCategory, setSelectedCategory] = useState("All Categories");
   const [selectedMetal, setSelectedMetal] = useState("All Metals");
   const [selectedGemstone, setSelectedGemstone] = useState("All Gemstones");
-  const [priceBracket, setPriceBracket] = useState("all");
+  const [selectedTag, setSelectedTag] = useState("All Tags");
+  const [priceRange, setPriceRange] = useState<[number, number]>(DEFAULT_PRICE_RANGE);
   const [minRating, setMinRating] = useState<number | null>(null);
   const [sortBy, setSortBy] = useState("featured");
   const [currentPage, setCurrentPage] = useState(1);
@@ -80,8 +89,12 @@ function MenContentInner() {
 
   useEffect(() => {
     setIsHydrated(true);
-    dispatch(fetchMensProducts({ limit: 100 }));
-    dispatch(fetchCategories("men"));
+    if (mensProducts.length === 0) {
+      dispatch(fetchMensProducts({ limit: 100 }));
+    }
+    if (backendCategories.length === 0) {
+      dispatch(fetchCategories("men"));
+    }
 
     const loadConfig = async () => {
       try {
@@ -97,10 +110,13 @@ function MenContentInner() {
         }
       } catch {}
 
-      // Fetch dynamic banners directly from MongoDB backend
+      // Load dynamic banners from session cache or backend once
       try {
-        setIsBannersLoading(true);
-        const res = await apiGetBanners("MEN");
+        const cachedRes = getCachedBanners("MEN");
+        if (!cachedRes) {
+          setIsBannersLoading(true);
+        }
+        const res = cachedRes || (await apiGetBanners("MEN"));
         const backendBanners = (res as any)?.banners || [];
         if (Array.isArray(backendBanners) && backendBanners.length > 0) {
           const mappedSlides = backendBanners.map((b: any, idx: number) => ({
@@ -126,29 +142,44 @@ function MenContentInner() {
 
     loadConfig();
 
-    window.addEventListener("zhaevaah-collection-updated", loadConfig);
-    window.addEventListener("zhaevaah-categories-updated", loadConfig);
-    return () => {
-      window.removeEventListener("zhaevaah-collection-updated", loadConfig);
-      window.removeEventListener("zhaevaah-categories-updated", loadConfig);
+    const handleRefresh = () => {
+      invalidateApiCache("/banners");
+      invalidateApiCache("/products/categories");
+      loadConfig();
     };
-  }, [dispatch]);
+
+    window.addEventListener("zhaevaah-collection-updated", handleRefresh);
+    window.addEventListener("zhaevaah-categories-updated", handleRefresh);
+    return () => {
+      window.removeEventListener("zhaevaah-collection-updated", handleRefresh);
+      window.removeEventListener("zhaevaah-categories-updated", handleRefresh);
+    };
+  }, [dispatch, mensProducts.length, backendCategories.length]);
 
   const productsList = mensProducts;
+  const prevFilterSigRef = React.useRef<string | null>(null);
 
-  // Trigger skeleton loader briefly when filters, page, or sort change
+  // Trigger brief feedback only when user changes filters, page, or sort (not on mount)
   useEffect(() => {
     if (!isHydrated) return;
+    const sig = `${selectedCategory}|${selectedMetal}|${selectedGemstone}|${priceRange[0]}-${priceRange[1]}|${minRating}|${sortBy}|${currentPage}`;
+    if (prevFilterSigRef.current === null) {
+      prevFilterSigRef.current = sig;
+      return;
+    }
+    if (prevFilterSigRef.current === sig) return;
+    prevFilterSigRef.current = sig;
     setIsLoading(true);
     const timer = setTimeout(() => {
       setIsLoading(false);
-    }, 280);
+    }, 180);
     return () => clearTimeout(timer);
   }, [
     selectedCategory,
     selectedMetal,
     selectedGemstone,
-    priceBracket,
+    selectedTag,
+    priceRange,
     minRating,
     sortBy,
     currentPage,
@@ -176,9 +207,14 @@ function MenContentInner() {
     if (gem && (GEMSTONES.includes(gem) || gem === "All Gemstones")) {
       setSelectedGemstone(gem);
     }
+    const tagParam = searchParams.get("tag");
+    if (tagParam) {
+      setSelectedTag(tagParam);
+    }
     const price = searchParams.get("price");
-    if (price) {
-      setPriceBracket(price);
+    const parsedRange = parsePriceParamToRange(price);
+    if (parsedRange) {
+      setPriceRange(parsedRange);
     }
     const rating = searchParams.get("rating");
     if (rating) {
@@ -247,6 +283,11 @@ function MenContentInner() {
     return list;
   }, [activeBackendCategories, customCategories]);
 
+  const availableTags = useMemo(
+    () => getAvailableFilterTags(baseMenProducts, "men"),
+    [baseMenProducts]
+  );
+
   // Filter logic (identical to Shop)
   const filteredProducts = useMemo(() => {
     return baseMenProducts
@@ -268,6 +309,11 @@ function MenContentInner() {
           }
         }
 
+        // Tag filter
+        if (selectedTag !== "All Tags" && !matchesProductTag(product, selectedTag)) {
+          return false;
+        }
+
         // Metal filter
         if (
           selectedMetal !== "All Metals" &&
@@ -284,19 +330,13 @@ function MenContentInner() {
           return false;
         }
 
-        // Price filter
-        if (priceBracket === "under-20k" && product.priceNum >= 20000) return false;
+        // Price filter (roller ₹50 – ₹15,000 when moved from default)
         if (
-          priceBracket === "20k-40k" &&
-          (product.priceNum < 20000 || product.priceNum > 40000)
-        )
+          isPriceRangeActive(priceRange) &&
+          (product.priceNum < priceRange[0] || product.priceNum > priceRange[1])
+        ) {
           return false;
-        if (
-          priceBracket === "40k-70k" &&
-          (product.priceNum < 40000 || product.priceNum > 70000)
-        )
-          return false;
-        if (priceBracket === "above-70k" && product.priceNum <= 70000) return false;
+        }
 
         // Rating filter
         if (minRating !== null && product.rating < minRating) return false;
@@ -314,7 +354,8 @@ function MenContentInner() {
     selectedCategory,
     selectedMetal,
     selectedGemstone,
-    priceBracket,
+    selectedTag,
+    priceRange,
     minRating,
     sortBy,
   ]);
@@ -336,7 +377,8 @@ function MenContentInner() {
     setSelectedCategory("All Categories");
     setSelectedMetal("All Metals");
     setSelectedGemstone("All Gemstones");
-    setPriceBracket("all");
+    setSelectedTag("All Tags");
+    setPriceRange(DEFAULT_PRICE_RANGE);
     setMinRating(null);
     setSortBy("featured");
     setCurrentPage(1);
@@ -346,7 +388,8 @@ function MenContentInner() {
     selectedCategory !== "All Categories" ||
     selectedMetal !== "All Metals" ||
     selectedGemstone !== "All Gemstones" ||
-    priceBracket !== "all" ||
+    selectedTag !== "All Tags" ||
+    isPriceRangeActive(priceRange) ||
     minRating !== null;
 
   return (
@@ -425,16 +468,16 @@ function MenContentInner() {
         </div>
 
         {/* ── Main Two-Column Layout ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7 items-start">
           
           {/* ── Left Sidebar Filters (Desktop) ── */}
-          <aside className="hidden lg:block lg:col-span-3 bg-white p-6 rounded-2xl border border-[#EAE3D5] shadow-xs space-y-7 sticky top-28">
+          <aside className="hidden lg:block lg:col-span-3 bg-transparent p-0 pr-2 space-y-3.5 sticky top-24">
             
             {/* Header + Reset */}
-            <div className="flex items-center justify-between border-b border-[#EAE3D5] pb-4">
+            <div className="flex items-center justify-between border-b border-[#EAE3D5] pb-2.5">
               <div className="flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4 text-[#B8933F]" />
-                <h3 className="font-montserrat text-sm font-semibold uppercase tracking-wider text-[#1C1208]">
+                <h3 className="font-montserrat text-xs font-semibold uppercase tracking-wider text-[#1C1208]">
                   Filters
                 </h3>
               </div>
@@ -452,10 +495,10 @@ function MenContentInner() {
 
             {/* 1. Category Filter */}
             <div>
-              <h4 className="font-montserrat text-xs font-semibold uppercase tracking-wider text-[#1C1208] mb-3">
+              <h4 className="font-montserrat text-[11px] font-semibold uppercase tracking-wider text-[#1C1208] mb-1.5">
                 Categories
               </h4>
-              <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+              <div className="space-y-0.5 max-h-48 overflow-y-auto pr-1">
                 {availableCategories.map((cat) => {
                   const count =
                     cat === "All Categories"
@@ -468,13 +511,12 @@ function MenContentInner() {
                       type="button"
                       onClick={() => {
                         setSelectedCategory(cat);
-                        setSelectedCategory(cat);
                         setCurrentPage(1);
                       }}
-                      className={`w-full flex items-center justify-between text-xs py-2 px-2.5 rounded-xl transition-colors cursor-pointer ${
+                      className={`w-full flex items-center justify-between text-xs py-1 px-0 bg-transparent transition-colors cursor-pointer ${
                         selectedCategory === cat
-                          ? "bg-[#FAF6EE] text-[#B8933F] font-semibold"
-                          : "text-[#6E675F] hover:bg-[#FAF9F7] hover:text-[#1C1208]"
+                          ? "text-[#B8933F] font-semibold"
+                          : "text-[#6E675F] hover:text-[#1C1208]"
                       }`}
                     >
                       <span className="truncate">{cat}</span>
@@ -485,45 +527,35 @@ function MenContentInner() {
               </div>
             </div>
 
-            {/* 2. Price Filter */}
-            <div className="border-t border-[#f0ece5] pt-5">
-              <h4 className="font-montserrat text-xs font-semibold uppercase tracking-wider text-[#1C1208] mb-3">
-                Price (INR)
-              </h4>
-              <div className="space-y-2 text-xs text-[#6E675F]">
-                {[
-                  { id: "all", label: "All Prices" },
-                  { id: "under-20k", label: "Under ₹20,000" },
-                  { id: "20k-40k", label: "₹20,000 – ₹40,000" },
-                  { id: "40k-70k", label: "₹40,000 – ₹70,000" },
-                  { id: "above-70k", label: "Above ₹70,000" },
-                ].map((bracket) => (
-                  <label
-                    key={bracket.id}
-                    className="flex items-center gap-2 cursor-pointer hover:text-[#1C1208]"
-                  >
-                    <input
-                      type="radio"
-                      name="price-men"
-                      checked={priceBracket === bracket.id}
-                      onChange={() => {
-                        setPriceBracket(bracket.id);
-                        setCurrentPage(1);
-                      }}
-                      className="accent-[#B8933F] w-3.5 h-3.5"
-                    />
-                    <span>{bracket.label}</span>
-                  </label>
-                ))}
-              </div>
+            {/* 2. Tags & Occasions Filter */}
+            <div className="border-t border-[#EAE3D5] pt-3">
+              <TagFilterSection
+                tags={availableTags}
+                selectedTag={selectedTag}
+                onSelect={(tag) => {
+                  setSelectedTag(tag);
+                  setCurrentPage(1);
+                }}
+              />
+            </div>
+
+            {/* 3. Price Roller Filter (₹50 – ₹15,000) */}
+            <div className="border-t border-[#EAE3D5] pt-3">
+              <PriceRangeSlider
+                value={priceRange}
+                onChange={(next) => {
+                  setPriceRange(next);
+                  setCurrentPage(1);
+                }}
+              />
             </div>
 
             {/* 3. Customer Ratings Filter */}
-            <div className="border-t border-[#f0ece5] pt-5">
-              <h4 className="font-montserrat text-xs font-semibold uppercase tracking-wider text-[#1C1208] mb-3">
+            <div className="border-t border-[#EAE3D5] pt-3">
+              <h4 className="font-montserrat text-[11px] font-semibold uppercase tracking-wider text-[#1C1208] mb-1.5">
                 Ratings
               </h4>
-              <div className="space-y-2 text-xs">
+              <div className="space-y-0.5 text-xs">
                 {[5, 4.5, 4.0].map((starVal) => (
                   <button
                     key={starVal}
@@ -532,17 +564,17 @@ function MenContentInner() {
                       setMinRating(minRating === starVal ? null : starVal);
                       setCurrentPage(1);
                     }}
-                    className={`w-full flex items-center justify-between p-2 rounded-xl transition-colors cursor-pointer ${
+                    className={`w-full flex items-center justify-between py-1 px-0 bg-transparent transition-colors cursor-pointer ${
                       minRating === starVal
-                        ? "bg-[#FAF6EE] text-[#B8933F]"
-                        : "hover:bg-[#FAF9F7] text-[#6E675F]"
+                        ? "text-[#B8933F] font-semibold"
+                        : "text-[#6E675F] hover:text-[#1C1208]"
                     }`}
                   >
                     <div className="flex items-center gap-1 text-[#E69C24]">
                       {[1, 2, 3, 4, 5].map((s) => (
                         <Star
                           key={s}
-                          className={`w-3.5 h-3.5 ${
+                          className={`w-3 h-3 ${
                             s <= Math.floor(starVal)
                               ? "fill-[#E69C24]"
                               : "stroke-[1.5]"
@@ -559,11 +591,11 @@ function MenContentInner() {
             </div>
 
             {/* 4. Metal & Purity Filter */}
-            <div className="border-t border-[#f0ece5] pt-5">
-              <h4 className="font-montserrat text-xs font-semibold uppercase tracking-wider text-[#1C1208] mb-3">
+            <div className="border-t border-[#EAE3D5] pt-3">
+              <h4 className="font-montserrat text-[11px] font-semibold uppercase tracking-wider text-[#1C1208] mb-1.5">
                 Metal / Gold Purity
               </h4>
-              <div className="space-y-1.5">
+              <div className="space-y-0.5">
                 {METALS.map((metal) => (
                   <button
                     key={metal}
@@ -572,10 +604,10 @@ function MenContentInner() {
                       setSelectedMetal(metal);
                       setCurrentPage(1);
                     }}
-                    className={`w-full text-left text-xs py-2 px-2.5 rounded-xl transition-colors cursor-pointer ${
+                    className={`w-full text-left text-xs py-1 px-0 bg-transparent transition-colors cursor-pointer ${
                       selectedMetal === metal
-                        ? "bg-[#FAF6EE] text-[#B8933F] font-semibold"
-                        : "text-[#6E675F] hover:bg-[#FAF9F7]"
+                        ? "text-[#B8933F] font-semibold"
+                        : "text-[#6E675F] hover:text-[#1C1208]"
                     }`}
                   >
                     {metal}
@@ -585,11 +617,11 @@ function MenContentInner() {
             </div>
 
             {/* 5. Gemstone Filter */}
-            <div className="border-t border-[#f0ece5] pt-5">
-              <h4 className="font-montserrat text-xs font-semibold uppercase tracking-wider text-[#1C1208] mb-3">
+            <div className="border-t border-[#EAE3D5] pt-3">
+              <h4 className="font-montserrat text-[11px] font-semibold uppercase tracking-wider text-[#1C1208] mb-1.5">
                 Gemstone
               </h4>
-              <div className="space-y-1.5">
+              <div className="space-y-0.5">
                 {GEMSTONES.map((gem) => (
                   <button
                     key={gem}
@@ -598,10 +630,10 @@ function MenContentInner() {
                       setSelectedGemstone(gem);
                       setCurrentPage(1);
                     }}
-                    className={`w-full text-left text-xs py-2 px-2.5 rounded-xl transition-colors cursor-pointer ${
+                    className={`w-full text-left text-xs py-1 px-0 bg-transparent transition-colors cursor-pointer ${
                       selectedGemstone === gem
-                        ? "bg-[#FAF6EE] text-[#B8933F] font-semibold"
-                        : "text-[#6E675F] hover:bg-[#FAF9F7]"
+                        ? "text-[#B8933F] font-semibold"
+                        : "text-[#6E675F] hover:text-[#1C1208]"
                     }`}
                   >
                     {gem}
@@ -616,7 +648,7 @@ function MenContentInner() {
           <main className="lg:col-span-9 flex flex-col">
             
             {/* Top Controls Bar (Desktop) */}
-            <div className="hidden lg:flex bg-white p-4 rounded-2xl border border-[#EAE3D5] items-center justify-between gap-4 mb-6 shadow-xs">
+            <div className="hidden lg:flex bg-transparent border-b border-[#EAE3D5] pb-2.5 mb-4 items-center justify-between gap-4">
               
               {/* Product counter */}
               <div className="text-xs text-[#767069]">
@@ -629,14 +661,14 @@ function MenContentInner() {
               </div>
 
               {/* Controls on right: Sort & View Toggle */}
-              <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+              <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
                 {/* Sort Dropdown */}
-                <div className="relative flex items-center">
-                  <span className="text-xs text-[#767069] mr-2 hidden sm:inline">Sort by:</span>
+                <div className="relative flex items-center gap-1.5">
+                  <span className="text-xs text-[#767069] hidden sm:inline">Sort by:</span>
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
-                    className="text-xs bg-[#FAF9F7] border border-[#DDD5C7] rounded-xl px-3.5 py-2 text-[#1C1208] focus:outline-none focus:border-[#B8933F] cursor-pointer"
+                    className="text-xs bg-transparent border border-[#DDD5C7] rounded-lg px-3 py-1.5 text-[#1C1208] focus:outline-none focus:border-[#B8933F] cursor-pointer"
                   >
                     <option value="featured">Featured Collection</option>
                     <option value="price-low">Price: Low to High</option>
@@ -646,26 +678,30 @@ function MenContentInner() {
                 </div>
 
                 {/* Grid Cols Toggle */}
-                <div className="hidden sm:flex items-center border border-[#DDD5C7] rounded-xl overflow-hidden p-0.5 bg-[#FAF9F7]">
+                <div className="hidden sm:flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setGridCols(3)}
                     title="3 Columns"
-                    className={`p-2 rounded-lg transition-colors cursor-pointer ${
-                      gridCols === 3 ? "bg-[#1C1208] text-white" : "bg-transparent text-[#767069]"
+                    className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                      gridCols === 3
+                        ? "bg-[#EAE3D5]/75 text-[#1C1208] border-[#DDD5C7]"
+                        : "bg-transparent text-[#767069] border-[#DDD5C7] hover:text-[#1C1208]"
                     }`}
                   >
-                    <Grid3X3 className="w-4 h-4" />
+                    <Grid3X3 className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
                     onClick={() => setGridCols(4)}
                     title="4 Columns"
-                    className={`p-2 rounded-lg transition-colors cursor-pointer ${
-                      gridCols === 4 ? "bg-[#1C1208] text-white" : "bg-transparent text-[#767069]"
+                    className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                      gridCols === 4
+                        ? "bg-[#EAE3D5]/75 text-[#1C1208] border-[#DDD5C7]"
+                        : "bg-transparent text-[#767069] border-[#DDD5C7] hover:text-[#1C1208]"
                     }`}
                   >
-                    <LayoutGrid className="w-4 h-4" />
+                    <LayoutGrid className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -686,10 +722,10 @@ function MenContentInner() {
                   </span>
                 )}
 
-                {priceBracket !== "all" && (
+                {isPriceRangeActive(priceRange) && (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FAF6EE] text-[#B8933F] text-xs rounded-full border border-[#B8933F]/30 font-medium">
-                    Price: {priceBracket}
-                    <button type="button" onClick={() => setPriceBracket("all")} className="cursor-pointer">
+                    Price: {formatPriceRangeLabel(priceRange)}
+                    <button type="button" onClick={() => setPriceRange(DEFAULT_PRICE_RANGE)} className="cursor-pointer">
                       <X className="w-3 h-3 hover:text-black" />
                     </button>
                   </span>
@@ -717,6 +753,15 @@ function MenContentInner() {
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FAF6EE] text-[#B8933F] text-xs rounded-full border border-[#B8933F]/30 font-medium">
                     {selectedGemstone}
                     <button type="button" onClick={() => setSelectedGemstone("All Gemstones")} className="cursor-pointer">
+                      <X className="w-3 h-3 hover:text-black" />
+                    </button>
+                  </span>
+                )}
+
+                {selectedTag !== "All Tags" && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FAF6EE] text-[#B8933F] text-xs rounded-full border border-[#B8933F]/30 font-medium">
+                    Tag: {selectedTag}
+                    <button type="button" onClick={() => setSelectedTag("All Tags")} className="cursor-pointer">
                       <X className="w-3 h-3 hover:text-black" />
                     </button>
                   </span>
@@ -754,7 +799,7 @@ function MenContentInner() {
               </div>
             ) : (
               <div
-                className={`grid gap-3 sm:gap-6 ${
+                className={`grid gap-1.5 sm:gap-2.5 lg:gap-3 ${
                   gridCols === 3
                     ? "grid-cols-2 lg:grid-cols-3"
                     : "grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
@@ -834,10 +879,10 @@ function MenContentInner() {
             className="fixed inset-0 bg-black/50 backdrop-blur-xs"
             onClick={() => setMobileFilterOpen(false)}
           />
-          <div className="fixed inset-y-0 left-0 max-w-xs w-full bg-white shadow-2xl p-6 overflow-y-auto flex flex-col justify-between">
-            <div className="space-y-6">
-              <div className="flex items-center justify-between border-b border-[#EAE3D5] pb-3">
-                <h3 className="font-montserrat text-sm font-semibold uppercase tracking-wider text-[#1C1208]">
+          <div className="fixed inset-y-0 left-0 max-w-xs w-full bg-white shadow-2xl p-4 overflow-y-auto flex flex-col justify-between">
+            <div className="space-y-3.5">
+              <div className="flex items-center justify-between border-b border-[#EAE3D5] pb-2.5">
+                <h3 className="font-montserrat text-xs font-semibold uppercase tracking-wider text-[#1C1208]">
                   Filter Men's Vault
                 </h3>
                 <button
@@ -851,10 +896,10 @@ function MenContentInner() {
 
               {/* Categories */}
               <div>
-                <h4 className="font-montserrat text-xs font-semibold uppercase tracking-wider text-[#1C1208] mb-2.5">
+                <h4 className="font-montserrat text-[11px] font-semibold uppercase tracking-wider text-[#1C1208] mb-1.5">
                   Categories
                 </h4>
-                <div className="space-y-1 max-h-48 overflow-y-auto pr-1 text-xs">
+                <div className="space-y-0.5 max-h-40 overflow-y-auto pr-1 text-xs">
                   {availableCategories.map((cat) => (
                     <button
                       key={cat}
@@ -863,7 +908,7 @@ function MenContentInner() {
                         setSelectedCategory(cat);
                         setCurrentPage(1);
                       }}
-                      className={`w-full text-left py-2 px-2.5 rounded-xl flex items-center justify-between cursor-pointer ${
+                      className={`w-full text-left py-1 px-2 rounded-lg flex items-center justify-between cursor-pointer ${
                         selectedCategory === cat
                           ? "bg-[#FAF6EE] text-[#B8933F] font-semibold"
                           : "text-[#6E675F]"
@@ -875,42 +920,35 @@ function MenContentInner() {
                 </div>
               </div>
 
-              {/* Price */}
-              <div className="border-t border-[#f0ece5] pt-4">
-                <h4 className="font-montserrat text-xs font-semibold uppercase tracking-wider text-[#1C1208] mb-2.5">
-                  Price (INR)
-                </h4>
-                <div className="space-y-2 text-xs text-[#6E675F]">
-                  {[
-                    { id: "all", label: "All Prices" },
-                    { id: "under-20k", label: "Under ₹20,000" },
-                    { id: "20k-40k", label: "₹20,000 – ₹40,000" },
-                    { id: "40k-70k", label: "₹40,000 – ₹70,000" },
-                    { id: "above-70k", label: "Above ₹70,000" },
-                  ].map((bracket) => (
-                    <label key={bracket.id} className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="mobile-price-men"
-                        checked={priceBracket === bracket.id}
-                        onChange={() => {
-                          setPriceBracket(bracket.id);
-                          setCurrentPage(1);
-                        }}
-                        className="accent-[#B8933F]"
-                      />
-                      <span>{bracket.label}</span>
-                    </label>
-                  ))}
-                </div>
+              {/* Tags & Occasion */}
+              <div className="border-t border-[#f0ece5] pt-3">
+                <TagFilterSection
+                  tags={availableTags}
+                  selectedTag={selectedTag}
+                  onSelect={(tag) => {
+                    setSelectedTag(tag);
+                    setCurrentPage(1);
+                  }}
+                />
+              </div>
+
+              {/* Price Roller */}
+              <div className="border-t border-[#f0ece5] pt-3">
+                <PriceRangeSlider
+                  value={priceRange}
+                  onChange={(next) => {
+                    setPriceRange(next);
+                    setCurrentPage(1);
+                  }}
+                />
               </div>
 
               {/* Ratings */}
-              <div className="border-t border-[#f0ece5] pt-4">
-                <h4 className="font-montserrat text-xs font-semibold uppercase tracking-wider text-[#1C1208] mb-2.5">
+              <div className="border-t border-[#f0ece5] pt-3">
+                <h4 className="font-montserrat text-[11px] font-semibold uppercase tracking-wider text-[#1C1208] mb-1.5">
                   Ratings
                 </h4>
-                <div className="space-y-1.5 text-xs">
+                <div className="space-y-0.5 text-xs">
                   {[5, 4.5, 4.0].map((starVal) => (
                     <button
                       key={starVal}
@@ -919,7 +957,7 @@ function MenContentInner() {
                         setMinRating(minRating === starVal ? null : starVal);
                         setCurrentPage(1);
                       }}
-                      className={`w-full flex items-center justify-between p-2 rounded-xl cursor-pointer ${
+                      className={`w-full flex items-center justify-between py-1 px-2 rounded-lg cursor-pointer ${
                         minRating === starVal ? "bg-[#FAF6EE] text-[#B8933F]" : "text-[#6E675F]"
                       }`}
                     >
@@ -930,11 +968,11 @@ function MenContentInner() {
               </div>
 
               {/* Metal */}
-              <div className="border-t border-[#f0ece5] pt-4">
-                <h4 className="font-montserrat text-xs font-semibold uppercase tracking-wider text-[#1C1208] mb-2.5">
+              <div className="border-t border-[#f0ece5] pt-3">
+                <h4 className="font-montserrat text-[11px] font-semibold uppercase tracking-wider text-[#1C1208] mb-1.5">
                   Metal
                 </h4>
-                <div className="space-y-1 max-h-36 overflow-y-auto text-xs">
+                <div className="space-y-0.5 max-h-32 overflow-y-auto text-xs">
                   {METALS.map((metal) => (
                     <button
                       key={metal}
@@ -943,7 +981,7 @@ function MenContentInner() {
                         setSelectedMetal(metal);
                         setCurrentPage(1);
                       }}
-                      className={`w-full text-left py-2 px-2.5 rounded-xl cursor-pointer ${
+                      className={`w-full text-left py-1 px-2 rounded-lg cursor-pointer ${
                         selectedMetal === metal
                           ? "bg-[#FAF6EE] text-[#B8933F] font-semibold"
                           : "text-[#6E675F]"
@@ -956,11 +994,11 @@ function MenContentInner() {
               </div>
 
               {/* Gemstone */}
-              <div className="border-t border-[#f0ece5] pt-4">
-                <h4 className="font-montserrat text-xs font-semibold uppercase tracking-wider text-[#1C1208] mb-2.5">
+              <div className="border-t border-[#f0ece5] pt-3">
+                <h4 className="font-montserrat text-[11px] font-semibold uppercase tracking-wider text-[#1C1208] mb-1.5">
                   Gemstone
                 </h4>
-                <div className="space-y-1 max-h-36 overflow-y-auto text-xs">
+                <div className="space-y-0.5 max-h-32 overflow-y-auto text-xs">
                   {GEMSTONES.map((gem) => (
                     <button
                       key={gem}
@@ -969,7 +1007,7 @@ function MenContentInner() {
                         setSelectedGemstone(gem);
                         setCurrentPage(1);
                       }}
-                      className={`w-full text-left py-2 px-2.5 rounded-xl cursor-pointer ${
+                      className={`w-full text-left py-1 px-2 rounded-lg cursor-pointer ${
                         selectedGemstone === gem
                           ? "bg-[#FAF6EE] text-[#B8933F] font-semibold"
                           : "text-[#6E675F]"
@@ -983,7 +1021,7 @@ function MenContentInner() {
 
             </div>
 
-            <div className="pt-6 border-t border-[#EAE3D5] flex gap-2 mt-6">
+            <div className="pt-3 border-t border-[#EAE3D5] flex gap-2 mt-3">
               <button
                 type="button"
                 onClick={() => setMobileFilterOpen(false)}

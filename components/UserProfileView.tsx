@@ -31,6 +31,7 @@ import {
   Check,
   X,
   Loader2,
+  RefreshCw,
 } from "lucide-react";
 import { useStore } from "../context/StoreContext";
 import OrderInvoiceModal from "./OrderInvoiceModal";
@@ -42,6 +43,7 @@ import {
   apiUpdateAddress,
   apiDeleteAddress,
   apiGetMyOrders,
+  apiGetLiveOrderTracking,
   apiChangePassword,
 } from "../lib/api";
 import { formatAutoDate } from "../lib/formatters";
@@ -75,6 +77,18 @@ interface Order {
   carrier?: string;
   deliveryEstimate?: string;
   trackingNumber: string;
+  shiprocketSynced?: boolean;
+  shiprocketOrderId?: string | null;
+  shiprocketCourier?: string | null;
+  shiprocketAwb?: string | null;
+  shiprocketStatus?: string | null;
+  shiprocketTrackingUrl?: string | null;
+  shiprocketActivities?: Array<{
+    date: string;
+    status: string;
+    activity: string;
+    location: string;
+  }>;
   shippingAddress?: any;
   orderNote?: string;
   giftNote?: string;
@@ -117,20 +131,7 @@ interface SavedUpi {
   isDefault?: boolean;
 }
 
-const INDIAN_STATES = [
-  "Maharashtra",
-  "Delhi",
-  "Karnataka",
-  "Gujarat",
-  "Tamil Nadu",
-  "Telangana",
-  "West Bengal",
-  "Rajasthan",
-  "Uttar Pradesh",
-  "Kerala",
-  "Punjab",
-  "Haryana",
-];
+import { INDIAN_STATES } from "../data/indianStates";
 
 function formatDbOrder(dbOrder: any): Order {
   const dateStr = dbOrder.createdAt
@@ -226,10 +227,21 @@ function formatDbOrder(dbOrder: any): Order {
     paymentMethod: dbOrder.paymentMethod || "Online Payment",
     status: displayStatus,
     orderStatus: dbOrder.orderStatus,
-    carrier: dbOrder.carrier || "BlueDart Air Priority",
-    deliveryEstimate: dbOrder.deliveryEstimate || "3-4 Business Days",
+    carrier: dbOrder.shiprocketCourier || dbOrder.carrier || "Shiprocket Courier",
+    deliveryEstimate: dbOrder.deliveryEstimate || "3-5 Business Days",
     trackingNumber:
-      dbOrder.trackingNumber || `AWB-${(dbOrder.orderNumber || dbOrder.id || "").slice(-8)}`,
+      dbOrder.shiprocketAwb ||
+      dbOrder.trackingNumber ||
+      (dbOrder.shiprocketSynced ? "AWB Pending Assignment" : "Pending Dispatch Sync"),
+    shiprocketSynced: Boolean(dbOrder.shiprocketSynced),
+    shiprocketOrderId: dbOrder.shiprocketOrderId || null,
+    shiprocketCourier: dbOrder.shiprocketCourier || null,
+    shiprocketAwb: dbOrder.shiprocketAwb || null,
+    shiprocketStatus: dbOrder.shiprocketStatus || null,
+    shiprocketTrackingUrl: dbOrder.shiprocketTrackingUrl || null,
+    shiprocketActivities: Array.isArray(dbOrder.shiprocketActivities)
+      ? dbOrder.shiprocketActivities
+      : [],
     shippingAddress: dbOrder.shippingAddress,
     orderNote: dbOrder.orderNote || dbOrder.giftNote || null,
     giftNote: dbOrder.giftNote || null,
@@ -289,6 +301,7 @@ function ProfileContentInner() {
 
   // Orders State
   const [orders, setOrders] = useState<Order[]>([]);
+  const [refreshingOrderId, setRefreshingOrderId] = useState<string | null>(null);
 
   // Addresses State
   const [addresses, setAddresses] = useState<Address[]>([]);
@@ -350,9 +363,9 @@ function ProfileContentInner() {
         }
       } else {
         const msg = (profRes.message || "").toLowerCase();
-        if (msg.includes("token") || msg.includes("authentication required") || msg.includes("no longer exists")) {
+        if (msg.includes("token") || msg.includes("authentication required") || msg.includes("no longer exists") || msg.includes("expired")) {
           logout();
-          router.replace("/");
+          router.replace("/auth?expired=1");
           return;
         }
         if (storeUser) {
@@ -370,8 +383,8 @@ function ProfileContentInner() {
         }
       }
 
-      // 2. Fetch User Orders
-      const orderRes = await apiGetMyOrders();
+      // 2. Fetch User Orders with live Shiprocket sync for active synced shipments
+      const orderRes = await apiGetMyOrders(true);
       if (orderRes.success && Array.isArray(orderRes.orders)) {
         const formatted = orderRes.orders.map(formatDbOrder);
         setOrders(formatted);
@@ -404,6 +417,28 @@ function ProfileContentInner() {
       setActiveTab(tab);
     }
   }, [searchParams]);
+
+  const handleRefreshLiveTracking = async (orderIdOrNumber: string, orderRowId: string) => {
+    setRefreshingOrderId(orderRowId);
+    try {
+      const res = await apiGetLiveOrderTracking(orderIdOrNumber);
+      if (res?.success && res?.order) {
+        const formatted = formatDbOrder(res.order);
+        setOrders((prev) => prev.map((o) => (o.id === orderRowId ? formatted : o)));
+        showToast(
+          formatted.shiprocketStatus
+            ? `Live Shiprocket Status: ${formatted.shiprocketStatus}`
+            : "Latest order status refreshed."
+        );
+      } else {
+        showToast(res?.message || "Could not refresh tracking status.");
+      }
+    } catch {
+      showToast("Error connecting to Shiprocket tracking service.");
+    } finally {
+      setRefreshingOrderId(null);
+    }
+  };
 
   // Handle Save Profile Form
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -981,9 +1016,14 @@ function ProfileContentInner() {
                           <div className="md:col-span-2 space-y-2">
                             <p className="text-xs text-[#6E675F]">
                               <strong className="text-[#1C1208]">Courier:</strong>{" "}
-                              {activeShipment.carrier || "BlueDart Apex Insured Air"} •{" "}
+                              {activeShipment.carrier || "Shiprocket Logistics"} •{" "}
                               <strong className="text-[#1C1208]">Tracking ID:</strong>{" "}
                               {activeShipment.trackingNumber}
+                              {activeShipment.shiprocketStatus && (
+                                <span className="ml-2 inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  {activeShipment.shiprocketStatus}
+                                </span>
+                              )}
                             </p>
                             <p className="text-xs text-[#6E675F]">
                               <strong className="text-[#1C1208]">Destination:</strong>{" "}
@@ -1249,13 +1289,40 @@ function ProfileContentInner() {
 
                             {/* Tracking Timeline Bar */}
                             <div className="bg-[#FAF9F7] p-5 rounded-xs border border-[#EAE3D5] mb-5">
-                              <div className="flex items-center justify-between mb-4">
-                                <span className="text-xs font-semibold uppercase tracking-wider text-[#1C1208]">
-                                  Delivery Progress
-                                </span>
-                                <span className="text-xs text-[#B8933F] font-medium">
-                                  Tracking: {order.trackingNumber}
-                                </span>
+                              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs font-semibold uppercase tracking-wider text-[#1C1208]">
+                                    Delivery Progress
+                                  </span>
+                                  {order.shiprocketSynced && (
+                                    <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                      Shiprocket Live {order.shiprocketStatus ? `• ${order.shiprocketStatus}` : ""}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs text-[#B8933F] font-medium">
+                                    {order.carrier}: {order.trackingNumber}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={refreshingOrderId === order.id}
+                                    onClick={() =>
+                                      handleRefreshLiveTracking(order.orderNumber || order.id, order.id)
+                                    }
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-[#DDD5C7] hover:border-[#B8933F] rounded-xs text-[10px] font-semibold text-[#1C1208] hover:text-[#B8933F] transition-colors cursor-pointer"
+                                  >
+                                    <RefreshCw
+                                      className={`w-3 h-3 ${
+                                        refreshingOrderId === order.id ? "animate-spin" : ""
+                                      }`}
+                                    />
+                                    <span>
+                                      {refreshingOrderId === order.id ? "Syncing..." : "Refresh Live"}
+                                    </span>
+                                  </button>
+                                </div>
                               </div>
 
                               <div className="relative pl-6 sm:pl-0 sm:grid sm:grid-cols-4 gap-2 space-y-4 sm:space-y-0">
@@ -1294,11 +1361,35 @@ function ProfileContentInner() {
                                   </div>
                                 ))}
                               </div>
+
+                              {order.shiprocketActivities && order.shiprocketActivities.length > 0 && (
+                                <div className="mt-4 pt-3 border-t border-[#EAE3D5]">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#767069] block mb-2">
+                                    Latest Shiprocket Courier Scan
+                                  </span>
+                                  <div className="bg-white border border-[#EAE3D5] rounded-xs p-2.5 text-[11px] flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                      <span className="font-semibold text-[#1C1208]">
+                                        {order.shiprocketActivities[0].activity ||
+                                          order.shiprocketActivities[0].status}
+                                      </span>
+                                      {order.shiprocketActivities[0].location && (
+                                        <span className="text-[#B8933F] ml-2">
+                                          • {order.shiprocketActivities[0].location}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <span className="text-[10px] text-[#767069]">
+                                      {order.shiprocketActivities[0].date}
+                                    </span>
+                                  </div>
+                                </div>
+                              )}
                             </div>
 
                             {/* Action Buttons */}
                             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <button
                                   type="button"
                                   onClick={() => setSelectedInvoiceOrder(order)}
@@ -1308,16 +1399,25 @@ function ProfileContentInner() {
                                   <span>Download Tax Invoice (PDF)</span>
                                 </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    showToast("IGI Diamond Certificate requested. Sent to your email.")
-                                  }
+                                <Link
+                                  href={`/order-status?order=${encodeURIComponent(order.orderNumber || order.id)}`}
                                   className="inline-flex items-center gap-1.5 px-4 py-2 border border-[#DDD5C7] rounded-xs text-xs font-medium text-[#1C1208] hover:border-[#B8933F] hover:text-[#B8933F] transition-colors"
                                 >
-                                  <FileText className="w-3.5 h-3.5" />
-                                  <span>IGI Certificate</span>
-                                </button>
+                                  <Truck className="w-3.5 h-3.5 text-[#B8933F]" />
+                                  <span>Track Order Live</span>
+                                </Link>
+
+                                {order.shiprocketTrackingUrl && (
+                                  <a
+                                    href={order.shiprocketTrackingUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 px-4 py-2 border border-[#DDD5C7] rounded-xs text-xs font-medium text-[#1C1208] hover:border-[#B8933F] hover:text-[#B8933F] transition-colors"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                    <span>Courier Link</span>
+                                  </a>
+                                )}
                               </div>
 
                               <Link

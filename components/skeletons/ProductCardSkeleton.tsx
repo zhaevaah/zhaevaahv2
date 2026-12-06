@@ -9,14 +9,14 @@ interface ProductCardSkeletonProps {
 export default function ProductCardSkeleton({ className = "" }: ProductCardSkeletonProps) {
   return (
     <div
-      className={`flex flex-col bg-white text-center rounded-xl sm:rounded-2xl overflow-hidden border border-[#EAE3D5] animate-pulse shadow-none ${className}`}
+      className={`w-full min-w-0 flex flex-col bg-transparent text-left overflow-hidden animate-pulse shadow-none ${className}`}
       aria-hidden="true"
     >
-      {/* ── Image Area Skeleton: Touches Top, Left, and Right Borders ── */}
-      <div className="relative aspect-square w-full bg-[#FAF9F7] flex items-center justify-center p-2.5">
+      {/* ── Image Area Skeleton ── */}
+      <div className="relative aspect-square w-full bg-[#EFEBE3] rounded-lg flex items-center justify-center p-2.5">
         {/* Placeholder Percentage Offer Badge Top-Left */}
-        <div className="absolute top-2 left-2 z-10">
-          <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#E5DFD4] border border-[#DDD5C7]/40 shadow-none" />
+        <div className="absolute top-2.5 left-2.5 z-10">
+          <div className="w-12 h-4 rounded-[4px] bg-[#E5DFD4] shadow-none" />
         </div>
 
         {/* Placeholder Floating Actions Top-Right */}
@@ -30,23 +30,17 @@ export default function ProductCardSkeleton({ className = "" }: ProductCardSkele
       </div>
 
       {/* ── Product Info Skeleton ── */}
-      <div className="p-2 sm:p-2.5 pb-2.5 flex flex-col items-center w-full">
-        {/* Title Line 1 */}
+      <div className="px-0.5 pt-2.5 pb-1 bg-transparent flex flex-col items-start w-full">
+        {/* Title Line */}
         <div className="h-3 sm:h-3.5 w-4/5 bg-[#E8E2D7] rounded-xs mb-1 skeleton-shimmer" />
-        {/* Title Line 2 */}
-        <div className="h-2.5 sm:h-3 w-3/5 bg-[#E8E2D7] rounded-xs mb-1.5 hidden sm:block skeleton-shimmer" />
+        {/* Subtitle Line */}
+        <div className="h-2.5 w-1/2 bg-[#E8E2D7] rounded-xs mb-1.5 skeleton-shimmer" />
 
-        {/* Stars */}
-        <div className="h-2 sm:h-2.5 w-14 sm:w-16 bg-[#E8E2D7] rounded-xs mb-1.5 skeleton-shimmer" />
-
-        {/* Price & Original Price */}
-        <div className="flex items-center justify-center gap-1.5 mb-1 w-full">
-          <div className="h-3 sm:h-3.5 w-16 sm:w-20 bg-[#E0D7C8] rounded-xs skeleton-shimmer" />
-          <div className="h-2.5 sm:h-3 w-10 bg-[#EBE5D9] rounded-xs skeleton-shimmer hidden xs:block" />
+        {/* Price Row */}
+        <div className="flex items-center justify-between w-full mb-1">
+          <div className="h-3 sm:h-3.5 w-20 bg-[#E0D7C8] rounded-xs skeleton-shimmer" />
+          <div className="w-4 h-4 rounded-full bg-[#E5DFD4]" />
         </div>
-
-        {/* Stock Status Indicator */}
-        <div className="h-2 sm:h-2.5 w-20 sm:w-24 bg-[#E5DFD4] rounded-xs skeleton-shimmer mt-0.5" />
 
         {/* Mobile Button Skeleton */}
         <div className="mt-2 w-full sm:hidden">

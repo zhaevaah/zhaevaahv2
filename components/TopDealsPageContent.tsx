@@ -43,6 +43,8 @@ import {
   apiDeleteCoupon,
   apiCreateBanner,
   apiDeleteBanner,
+  getCachedApiResponse,
+  getCachedBanners,
   CouponItem,
 } from "../lib/api";
 import { FESTIVAL_THEMES, DealsFestivalTheme } from "../data/dealsConfig";
@@ -109,6 +111,7 @@ export default function TopDealsPageContent() {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
+  const prevFilterSigRef = useRef<string | null>(null);
 
   // Admin Management Modal
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
@@ -198,19 +201,19 @@ export default function TopDealsPageContent() {
       }
 
       // 1. Fetch backend coupons
-      const cRes = await apiGetCoupons({ topDealsOnly: true });
+      const cRes = getCachedApiResponse("/coupons?topDealsOnly=true") || (await apiGetCoupons({ topDealsOnly: true }));
       if (cRes.success && Array.isArray(cRes.coupons) && cRes.coupons.length > 0) {
         setCoupons(cRes.coupons);
       } else {
         // Fallback fetch all coupons
-        const allRes = await apiGetCoupons();
+        const allRes = getCachedApiResponse("/coupons") || (await apiGetCoupons());
         if (allRes.success && Array.isArray(allRes.coupons) && allRes.coupons.length > 0) {
           setCoupons(allRes.coupons);
         }
       }
 
       // 2. Fetch promotional/deals carousel banners from DB
-      const bRes = await apiGetBanners("TOP_DEALS");
+      const bRes = getCachedBanners("TOP_DEALS") || (await apiGetBanners("TOP_DEALS"));
       if (bRes.success && bRes.banners) {
         let list: any[] = [];
         if (Array.isArray(bRes.banners)) {
@@ -258,7 +261,9 @@ export default function TopDealsPageContent() {
 
   useEffect(() => {
     setIsHydrated(true);
-    dispatch(fetchProducts({ limit: 100 }));
+    if (allProductsFromStore.length === 0 || !getCachedApiResponse("/products?limit=100")) {
+      dispatch(fetchProducts({ limit: 100 }));
+    }
     loadCouponsAndBanners();
 
     // Listen to admin sync events
@@ -362,9 +367,17 @@ export default function TopDealsPageContent() {
     return () => clearInterval(timer);
   }, [carouselSlides.length, isCarouselPaused]);
 
-  // Shimmer skeleton when filtering or sorting
+  // Shimmer skeleton only when filtering or sorting changes after mount
   useEffect(() => {
     if (!isHydrated) return;
+    const sig = `${activeTab}|${sortBy}`;
+    if (prevFilterSigRef.current === null) {
+      prevFilterSigRef.current = sig;
+      return;
+    }
+    if (prevFilterSigRef.current === sig) return;
+    prevFilterSigRef.current = sig;
+
     setIsLoading(true);
     const timer = setTimeout(() => setIsLoading(false), 260);
     return () => clearTimeout(timer);
@@ -663,8 +676,7 @@ export default function TopDealsPageContent() {
                   alt={activeSlideData.title}
                   fill
                   priority
-                  quality={95}
-                  unoptimized={Boolean(activeSlideData.mobileImage && (activeSlideData.mobileImage.startsWith("http://") || activeSlideData.mobileImage.startsWith("https://")))}
+                  quality={90}
                   className="object-cover object-center transition-all duration-700 ease-out"
                   sizes="(max-width: 768px) 100vw, 1px"
                 />
@@ -677,8 +689,7 @@ export default function TopDealsPageContent() {
                   alt={activeSlideData.title}
                   fill
                   priority
-                  quality={95}
-                  unoptimized={Boolean(activeSlideData.image && (activeSlideData.image.startsWith("http://") || activeSlideData.image.startsWith("https://")))}
+                  quality={90}
                   className="object-cover object-center transition-all duration-700 ease-out"
                   sizes="(min-width: 769px) 100vw, 1px"
                 />
@@ -690,8 +701,7 @@ export default function TopDealsPageContent() {
               alt={activeSlideData.title}
               fill
               priority
-              quality={95}
-              unoptimized={Boolean(activeSlideData.image && (activeSlideData.image.startsWith("http://") || activeSlideData.image.startsWith("https://")))}
+              quality={90}
               className="object-cover object-center transition-all duration-700 ease-out"
               sizes="100vw"
             />
@@ -1050,7 +1060,7 @@ export default function TopDealsPageContent() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-1.5 sm:gap-2.5 lg:gap-3">
             {dealProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}

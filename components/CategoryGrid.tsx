@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { apiGetCategories, apiGetBanners } from "../lib/api";
+import { apiGetCategories, apiGetBanners, getCachedApiResponse, getCachedBanners, invalidateApiCache } from "../lib/api";
 import { resolveCategoryImage, getFallbackCategoryImage } from "../lib/categoryImages";
 
 interface CircularCategoryItem {
@@ -14,68 +14,6 @@ interface CircularCategoryItem {
   link: string;
   badge?: string;
 }
-
-const CIRCULAR_CATEGORIES: CircularCategoryItem[] = [
-  {
-    id: "rings",
-    name: "Rings",
-    tagline: "Diamond & Gold",
-    image: "/category/ring.webp",
-    link: "/women?category=Diamond%20Rings",
-  },
-  {
-    id: "bracelets",
-    name: "Bracelets",
-    tagline: "Tennis & Charm",
-    image: "/category/bracelet.webp",
-    link: "/women?category=Diamond%20Bracelets",
-  },
-  {
-    id: "neck-chains",
-    name: "Neck Chains",
-    tagline: "Pendants & Chains",
-    image: "/category/chain.webp",
-    link: "/women?category=Necklaces%20%26%20Pendants",
-  },
-  {
-    id: "necklace-sets",
-    name: "Necklace Sets",
-    tagline: "Bridal & Heritage",
-    image: "/category/necklace.webp",
-    link: "/women?category=Wedding%20%26%20Bridal%20Sets",
-  },
-  {
-    id: "bangles",
-    name: "Bangles",
-    tagline: "Artisanal 18kt",
-    image: "/category/bangles.webp",
-    link: "/women?category=Diamond%20Bracelets",
-  },
-  {
-    id: "mens-rings",
-    name: "Men's Rings",
-    tagline: "Signets & Bands",
-    image: "/category/men_ring.webp",
-    link: "/men?category=Men%27s%20Rings",
-    badge: "MEN",
-  },
-  {
-    id: "mens-bracelets",
-    name: "Men's Bracelets",
-    tagline: "Cuban & Kadas",
-    image: "/category/men_bracelet.webp",
-    link: "/men?category=Men%27s%20Bracelets%20%26%20Kadas",
-    badge: "MEN",
-  },
-  {
-    id: "mens-chains",
-    name: "Men's Chains",
-    tagline: "Solid Gold Links",
-    image: "/category/men_chain.webp",
-    link: "/men?category=Chains%20%26%20Pendants",
-    badge: "MEN",
-  },
-];
 
 const DEFAULT_GRID = [
   {
@@ -102,7 +40,7 @@ const DEFAULT_GRID = [
 ];
 
 export default function CategoryGrid() {
-  const [categories, setCategories] = useState<CircularCategoryItem[]>(CIRCULAR_CATEGORIES);
+  const [categories, setCategories] = useState<CircularCategoryItem[]>([]);
   const [grid, setGrid] = useState(DEFAULT_GRID);
   const [isCategoriesLoading, setIsCategoriesLoading] = useState(true);
   const [isGridLoading, setIsGridLoading] = useState(true);
@@ -112,11 +50,14 @@ export default function CategoryGrid() {
     let isMounted = true;
 
     const loadData = async () => {
-      // 1. Fetch categories from backend database
+      // 1. Fetch ALL categories directly from backend database (instant from session cache if present)
       try {
-        setIsCategoriesLoading(true);
-        const catRes = await apiGetCategories();
-        if (isMounted && catRes?.success && Array.isArray(catRes.categories) && catRes.categories.length > 0) {
+        const cachedCats = getCachedApiResponse("/products/categories");
+        if (!cachedCats) {
+          setIsCategoriesLoading(true);
+        }
+        const catRes = cachedCats || (await apiGetCategories());
+        if (isMounted && catRes?.success && Array.isArray(catRes.categories)) {
           const backendCats: CircularCategoryItem[] = catRes.categories
             .filter((c: any) => c.showInMenu !== false)
             .map((c: any) => {
@@ -133,9 +74,7 @@ export default function CategoryGrid() {
                 badge: c.badge || (isMen ? "MEN" : undefined),
               };
             });
-          if (backendCats.length > 0) {
-            setCategories(backendCats);
-          }
+          setCategories(backendCats);
         }
       } catch (err) {
         console.warn("[CategoryGrid] Failed to fetch backend categories:", err);
@@ -143,10 +82,13 @@ export default function CategoryGrid() {
         if (isMounted) setIsCategoriesLoading(false);
       }
 
-      // 2. Fetch 3-tile promo banner cards from backend database
+      // 2. Fetch 3-tile promo banner cards from backend database (instant from session cache if present)
       try {
-        setIsGridLoading(true);
-        const bannerRes = await apiGetBanners("CATEGORY_GRID");
+        const cachedGridBanners = getCachedBanners("CATEGORY_GRID");
+        if (!cachedGridBanners) {
+          setIsGridLoading(true);
+        }
+        const bannerRes = cachedGridBanners || (await apiGetBanners("CATEGORY_GRID"));
         const bannerList = Array.isArray(bannerRes?.banners)
           ? bannerRes.banners
           : bannerRes?.grouped?.categoryGrid;
@@ -184,12 +126,18 @@ export default function CategoryGrid() {
 
     loadData();
 
-    window.addEventListener("zhaevaah-categorygrid-updated", loadData);
-    window.addEventListener("zhaevaah-home-updated", loadData);
+    const handleInvalidate = () => {
+      invalidateApiCache("/banners");
+      invalidateApiCache("/products/categories");
+      loadData();
+    };
+
+    window.addEventListener("zhaevaah-categorygrid-updated", handleInvalidate);
+    window.addEventListener("zhaevaah-home-updated", handleInvalidate);
     return () => {
       isMounted = false;
-      window.removeEventListener("zhaevaah-categorygrid-updated", loadData);
-      window.removeEventListener("zhaevaah-home-updated", loadData);
+      window.removeEventListener("zhaevaah-categorygrid-updated", handleInvalidate);
+      window.removeEventListener("zhaevaah-home-updated", handleInvalidate);
     };
   }, []);
 
@@ -221,7 +169,7 @@ export default function CategoryGrid() {
               ))}
             </div>
           ) : (
-            <div className="flex items-start justify-start md:justify-between gap-3 sm:gap-5 md:gap-4 lg:gap-6 xl:gap-8 overflow-x-auto no-scrollbar scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden scroll-smooth py-1 px-1 -mx-4 px-4 sm:mx-0 sm:px-1">
+            <div className="flex items-start justify-start md:justify-between gap-3 sm:gap-4 md:gap-4 lg:gap-4 xl:gap-5 overflow-x-auto no-scrollbar scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden scroll-smooth py-1 px-1 -mx-4 px-4 sm:mx-0 sm:px-1">
               {categories.map((cat) => (
                 <Link
                   key={cat.id}
@@ -230,18 +178,13 @@ export default function CategoryGrid() {
                 >
                   {/* Outer Ring with subtle gold gradient & hover shine */}
                   <div className="relative w-[64px] h-[64px] sm:w-[76px] sm:h-[76px] md:w-[84px] md:h-[84px] lg:w-[94px] lg:h-[94px] rounded-full p-[2px] bg-gradient-to-tr from-[#EAE3D5] via-[#B8933F]/40 to-[#EAE3D5] group-hover:from-[#B8933F] group-hover:via-[#E8D9B5] group-hover:to-[#9E792B] transition-all duration-300 shadow-none group-hover:shadow-md flex items-center justify-center">
-                    {/* Inner Image Container with shimmer underlay */}
+                    {/* Inner Image Container */}
                     <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2] relative">
-                      <div className="absolute inset-0 skeleton-shimmer pointer-events-none" />
                       <Image
                         src={fallbackOverrides[cat.id] || cat.image}
                         alt={cat.name}
                         fill
-                        unoptimized={Boolean(
-                          (fallbackOverrides[cat.id] || cat.image) &&
-                            ((fallbackOverrides[cat.id] || cat.image).startsWith("http://") ||
-                              (fallbackOverrides[cat.id] || cat.image).startsWith("https://"))
-                        )}
+                        quality={85}
                         onError={() => {
                           const fb = getFallbackCategoryImage(
                             cat.name,
@@ -299,16 +242,13 @@ export default function CategoryGrid() {
                   key={card.link + idx}
                   href={card.link}
                   aria-label={card.title || `Category Banner ${idx + 1}`}
-                  className="group relative block shrink-0 w-[82vw] sm:w-[320px] md:w-auto snap-center aspect-[2.4/1] sm:aspect-[2.4/1] md:aspect-[2.3/1] rounded-xl sm:rounded-2xl overflow-hidden border border-[#EAE3D5]/80 bg-[#FAF9F7] shadow-xs hover:shadow-md transition-all duration-300 active:scale-[0.99]"
+                  className="group relative block shrink-0 w-[82vw] sm:w-[320px] md:w-auto snap-center aspect-[2.4/1] sm:aspect-[2.4/1] md:aspect-[2.3/1] rounded-xl sm:rounded-2xl overflow-hidden border border-[#EAE3D5]/80 bg-[#FAF9F7] shadow-xs hover:shadow-md transition-shadow duration-200 active:scale-[0.99]"
                 >
-                  {/* Shimmer underlay for smooth image transitions */}
-                  <div className="absolute inset-0 skeleton-shimmer z-0 pointer-events-none" />
                   <Image
                     src={card.image}
                     alt={card.title || `Promotional banner ${idx + 1}`}
                     fill
-                    quality={95}
-                    unoptimized={Boolean(card.image && (card.image.startsWith("http://") || card.image.startsWith("https://")))}
+                    quality={90}
                     sizes="(max-width: 768px) 82vw, 33vw"
                     className="object-cover object-center transition-transform duration-500 group-hover:scale-105 relative z-10"
                   />

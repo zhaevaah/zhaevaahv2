@@ -15,10 +15,10 @@ export default function TopSoldWeekCarousel() {
   const carouselRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (products.length === 0) {
+    if (products.length === 0 && status === "idle") {
       dispatch(fetchProducts({ limit: 20 }));
     }
-  }, [dispatch, products.length]);
+  }, [dispatch, products.length, status]);
 
   const weekProducts = products.length >= 8 ? products.slice(4, 12) : products;
 
@@ -36,7 +36,7 @@ export default function TopSoldWeekCarousel() {
 
   return (
     <section id="top-sold-week" className="w-full py-8 sm:py-12 md:py-16 bg-[#FAF9F7] border-y border-[#EAE3D5]/80">
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6">
         {/* Curated Carousel Header & Navigation Controls */}
         <div className="flex items-center justify-between mb-4 sm:mb-8">
           <div>
@@ -71,18 +71,21 @@ export default function TopSoldWeekCarousel() {
         {/* Horizontal Scrollable Product Track (Scrollbars completely hidden) */}
         <div
           ref={carouselRef}
-          className="flex items-stretch gap-3 sm:gap-6 overflow-x-auto no-scrollbar scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden scroll-smooth pb-2 -mx-4 px-4 sm:mx-0 sm:px-0"
+          className="flex items-stretch gap-1.5 sm:gap-2 lg:gap-2.5 overflow-x-auto no-scrollbar scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden scroll-smooth pb-2"
         >
           {status === "loading" && weekProducts.length === 0
-            ? [...Array(4)].map((_, i) => (
-                <div key={i} className="min-w-[200px] sm:min-w-[260px] md:min-w-[280px] flex-shrink-0">
+            ? [...Array(5)].map((_, i) => (
+                <div
+                  key={i}
+                  className="w-[calc((100%-6px)/2)] sm:w-[calc((100%-16px)/3)] md:w-[calc((100%-24px)/4)] lg:w-[calc((100%-40px)/5)] flex-shrink-0"
+                >
                   <ProductCardSkeleton />
                 </div>
               ))
             : weekProducts.map((product) => (
                 <div
                   key={product.id || (product as any).slug}
-                  className="min-w-[200px] sm:min-w-[260px] md:min-w-[280px] flex-shrink-0 flex"
+                  className="w-[calc((100%-6px)/2)] sm:w-[calc((100%-16px)/3)] md:w-[calc((100%-24px)/4)] lg:w-[calc((100%-40px)/5)] flex-shrink-0 flex"
                 >
                   <ProductCard product={product} />
                 </div>

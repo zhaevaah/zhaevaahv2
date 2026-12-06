@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { DetailedProduct, getProductStock } from "../data/products";
 import { useStore } from "../context/StoreContext";
+import { apiGetProductReviews } from "../lib/api";
+import { getProductTags } from "../lib/productTags";
 
 interface ProductDetailViewProps {
   product?: DetailedProduct | null;
@@ -27,6 +29,15 @@ export default function ProductDetailView({
   const { addToCart, toggleWishlist, isInWishlist, showToast } = useStore();
 
   const [productData, setProductData] = useState<Partial<DetailedProduct>>({});
+  const [reviewStats, setReviewStats] = useState<{ count: number; rating: number }>({
+    count: Array.isArray((product as any)?.reviews)
+      ? (product as any).reviews.length
+      : (product?.reviewsCount ?? 0),
+    rating:
+      Array.isArray((product as any)?.reviews) && (product as any).reviews.length > 0
+        ? product?.rating || 0
+        : (product?.reviewsCount ? product?.rating || 0 : 0),
+  });
 
   useEffect(() => {
     if (!product) return;
@@ -46,11 +57,38 @@ export default function ProductDetailView({
           localStorage.removeItem(idKey);
           if (slugKey) localStorage.removeItem(slugKey);
         } else {
-          setProductData(parsed);
+          // Never override live backend review metrics with stale local cache
+          const { reviewsCount: _rc, rating: _r, ...rest } = parsed;
+          setProductData(rest);
         }
       }
     } catch {}
   }, [product?.id, product?.slug]);
+
+  useEffect(() => {
+    if (!product) return;
+    let mounted = true;
+    const targetKey = (product as any).slug || product.id;
+
+    const loadReviews = async () => {
+      try {
+        const res = await apiGetProductReviews(targetKey);
+        if (mounted && res?.success) {
+          setReviewStats({
+            count: typeof res.reviewsCount === "number" ? res.reviewsCount : (Array.isArray(res.reviews) ? res.reviews.length : 0),
+            rating: typeof res.rating === "number" ? res.rating : 0,
+          });
+        }
+      } catch {}
+    };
+
+    loadReviews();
+    window.addEventListener("zhaevaah-reviews-updated", loadReviews);
+    return () => {
+      mounted = false;
+      window.removeEventListener("zhaevaah-reviews-updated", loadReviews);
+    };
+  }, [product?.id, (product as any)?.slug]);
 
   if (!product) return null;
 
@@ -240,21 +278,31 @@ export default function ProductDetailView({
                   {p.discountBadge}
                 </span>
               )}
-              <div className="flex items-center gap-1 text-[#E69C24] ml-auto sm:ml-0">
+              <button
+                type="button"
+                onClick={() => {
+                  window.dispatchEvent(new Event("zhaevaah-open-reviews-tab"));
+                  const el = document.getElementById("product-tabs");
+                  if (el) {
+                    el.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }
+                }}
+                className="flex items-center gap-1 text-[#E69C24] ml-auto sm:ml-0 hover:opacity-80 transition-opacity cursor-pointer"
+              >
                 {[...Array(5)].map((_, i) => (
                   <Star
                     key={i}
                     className={`w-3.5 h-3.5 ${
-                      i < Math.floor(p.rating || 5)
+                      reviewStats.count > 0 && i < Math.floor(reviewStats.rating)
                         ? "fill-[#E69C24]"
                         : "stroke-[1.6]"
                     }`}
                   />
                 ))}
-                <span className="text-xs text-[#767069] ml-1">
-                  ({p.reviewsCount || 18} customer reviews)
+                <span className="text-xs text-[#767069] underline-offset-2 hover:underline ml-1">
+                  ({reviewStats.count} customer {reviewStats.count === 1 ? "review" : "reviews"})
                 </span>
-              </div>
+              </button>
             </div>
 
             {/* Stock Count Status Badge (Matching Reference Screenshot) */}
@@ -268,11 +316,13 @@ export default function ProductDetailView({
               </span>
             </div>
 
-            {/* Urgency Badge */}
-            <div className="flex items-center gap-2 text-xs font-medium text-[#D9534F] bg-[#FFF5F5] border border-[#FFE0E0] px-3 py-1.5 rounded-xs w-fit mb-4">
-              <Flame className="w-4 h-4 fill-[#D9534F]" />
-              <span>{p.soldCount || 5} products sold in last {p.soldHours || 19} hours</span>
-            </div>
+            {/* Urgency Badge (Only shown when real soldCount exists) */}
+            {Number(p.soldCount) > 0 && (
+              <div className="flex items-center gap-2 text-xs font-medium text-[#D9534F] bg-[#FFF5F5] border border-[#FFE0E0] px-3 py-1.5 rounded-xs w-fit mb-4">
+                <Flame className="w-4 h-4 fill-[#D9534F]" />
+                <span>{p.soldCount} products sold in last {p.soldHours || 24} hours</span>
+              </div>
+            )}
 
             {/* Short Specs / Description */}
             <p className="text-xs sm:text-[13px] text-[#6E675F] leading-relaxed mb-5 font-light">
@@ -433,7 +483,7 @@ export default function ProductDetailView({
             {/* Selected Item Price & Stock status */}
             <div className="flex items-center gap-2.5 mb-3.5">
               <span className="font-montserrat text-xl sm:text-2xl font-bold text-[#1C1208]">
-                ₹{(p.priceNum || 24999).toLocaleString("en-IN")}
+                ₹{(p.priceNum ?? 0).toLocaleString("en-IN")}
               </span>
               <span className="px-2 py-0.5 bg-[#E8F5E9] text-[#2E7D32] text-[10px] sm:text-[11px] font-semibold rounded-full border border-[#C8E6C9] flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#2E7D32] animate-pulse" />
@@ -531,6 +581,24 @@ export default function ProductDetailView({
             >
               <span>BUY NOW</span>
             </button>
+
+            {/* Occasion & Gifting Tags */}
+            {getProductTags(p).length > 0 && (
+              <div className="mt-4 pt-3 border-t border-[#EAE6DF] flex items-center flex-wrap gap-1.5">
+                <span className="text-[11px] uppercase tracking-wider text-[#767069] font-medium mr-1">
+                  Tags:
+                </span>
+                {getProductTags(p).map((tag) => (
+                  <Link
+                    key={tag}
+                    href={`/shop?tag=${encodeURIComponent(tag)}`}
+                    className="px-2.5 py-0.5 text-[11px] rounded-full bg-[#FAF6EE] text-[#8C6D23] border border-[#B8933F]/25 hover:bg-[#B8933F] hover:text-white transition-colors"
+                  >
+                    {tag}
+                  </Link>
+                ))}
+              </div>
+            )}
 
           </div>
 

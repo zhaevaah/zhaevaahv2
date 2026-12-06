@@ -1,15 +1,17 @@
 import React from "react";
 
-/**
- * Universal Female (Venus ♀) Luxury Icon
- */
-export function FemaleSymbolIcon({
-  className = "w-3.5 h-3.5",
-  strokeWidth = 2.2,
-}: {
+interface GenderIconProps {
   className?: string;
   strokeWidth?: number;
-}) {
+}
+
+/**
+ * Refined Minimalist Girl / Woman Portrait Icon
+ */
+export function GirlIcon({
+  className = "w-4 h-4",
+  strokeWidth = 1.65,
+}: GenderIconProps) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -21,26 +23,25 @@ export function FemaleSymbolIcon({
       className={className}
       aria-hidden="true"
     >
-      {/* Venus Circle */}
-      <circle cx="12" cy="9" r="6" />
-      {/* Downward Cross Stem */}
-      <line x1="12" y1="15" x2="12" y2="22" />
-      {/* Horizontal Crossbar */}
-      <line x1="8.5" y1="18.5" x2="15.5" y2="18.5" />
+      {/* Flowing hair silhouette */}
+      <path d="M6.4 15.6c-.7-2.9-.4-6.9 1.3-9.1C8.8 5 10.3 4.2 12 4.2s3.2.8 4.3 2.3c1.7 2.2 2 6.2 1.3 9.1" />
+      {/* Center/side hairline */}
+      <path d="M8.4 9.2c1.7-.3 2.9-1.3 3.6-2.6.7 1.3 1.9 2.3 3.6 2.6" />
+      {/* Face & chin */}
+      <path d="M8.5 9.6v2.1c0 2.2 1.5 3.8 3.5 3.8s3.5-1.6 3.5-3.8V9.6" />
+      {/* Shoulders */}
+      <path d="M5 20.5c.9-2.5 3.4-3.8 7-3.8s6.1 1.3 7 3.8" />
     </svg>
   );
 }
 
 /**
- * Universal Male (Mars ♂) Luxury Icon
+ * Refined Minimalist Male / Man Portrait Icon
  */
-export function MaleSymbolIcon({
-  className = "w-3.5 h-3.5",
-  strokeWidth = 2.2,
-}: {
-  className?: string;
-  strokeWidth?: number;
-}) {
+export function MaleIcon({
+  className = "w-4 h-4",
+  strokeWidth = 1.65,
+}: GenderIconProps) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -52,12 +53,18 @@ export function MaleSymbolIcon({
       className={className}
       aria-hidden="true"
     >
-      {/* Mars Circle */}
-      <circle cx="9.5" cy="14.5" r="5.5" />
-      {/* Diagonal Pointer Arrow */}
-      <line x1="13.5" y1="10.5" x2="20" y2="4" />
-      {/* Arrow Tip */}
-      <polyline points="15 4 20 4 20 9" />
+      {/* Short structured hair contour */}
+      <path d="M8.2 10.2c-.3-3.2 1.2-6 3.9-6 2.8 0 4.2 2.4 3.7 5.9" />
+      {/* Hairline */}
+      <path d="M8.4 8.6c1.5-.3 3.1-.4 4.3-1.2.8.7 1.8 1 2.9.9" />
+      {/* Jawline & face */}
+      <path d="M8.5 9.8v1.9c0 2.3 1.5 3.9 3.5 3.9s3.5-1.6 3.5-3.9V9.8" />
+      {/* Shoulders & V-collar */}
+      <path d="M4.8 20.5c.9-2.5 3.3-3.8 7.2-3.8s6.3 1.3 7.2 3.8" />
+      <path d="M9.6 16.9L12 19.6l2.4-2.7" />
     </svg>
   );
 }
+
+export const FemaleSymbolIcon = GirlIcon;
+export const MaleSymbolIcon = MaleIcon;

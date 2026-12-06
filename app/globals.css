@@ -80,28 +80,40 @@
   scrollbar-width: none !important;
 }
 
-/* Infinite Smooth Marquee Ticker */
-@keyframes marquee-scroll {
+/* Infinite Smooth GPU-Composited Dual-Track Marquee */
+@keyframes marquee-scroll-track {
   0% {
     transform: translate3d(0%, 0, 0);
   }
   100% {
-    transform: translate3d(-50%, 0, 0);
+    transform: translate3d(-100%, 0, 0);
   }
 }
 
-.animate-marquee-scroll {
+.marquee-wrapper {
   display: flex;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.animate-marquee-track {
+  display: flex;
+  flex-shrink: 0;
+  min-width: 100%;
   width: max-content;
-  animation: marquee-scroll 65s linear infinite;
+  align-items: center;
+  justify-content: space-around;
+  animation: marquee-scroll-track 54s linear infinite;
   will-change: transform;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  transform: translateZ(0);
+  contain: layout style;
 }
 
-.animate-marquee-scroll:hover {
-  animation-play-state: paused;
+@media (hover: hover) and (pointer: fine) {
+  .marquee-wrapper:hover .animate-marquee-track {
+    animation-play-state: paused;
+  }
 }
 
 /* Continuous Smooth Reviews Horizontal Marquee */
@@ -124,6 +136,12 @@
 .animate-marquee-reviews:hover,
 .animate-marquee-reviews:active {
   animation-play-state: paused;
+}
+
+/* Skip layout & paint for off-screen below-the-fold sections until scrolled near */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 600px;
 }
 
 @media (max-width: 640px) {
@@ -194,4 +212,39 @@
   .no-print {
     display: none !important;
   }
+}
+
+/* Compact Dual-Handle Price Roller Slider */
+.price-roller-input {
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: none;
+  background: transparent;
+}
+.price-roller-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: auto;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #B8933F;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(28, 18, 8, 0.25);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.price-roller-input::-webkit-slider-thumb:hover,
+.price-roller-input::-webkit-slider-thumb:active {
+  transform: scale(1.12);
+}
+.price-roller-input::-moz-range-thumb {
+  pointer-events: auto;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #B8933F;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(28, 18, 8, 0.25);
+  cursor: pointer;
 }

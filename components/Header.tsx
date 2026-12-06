@@ -17,6 +17,8 @@ import {
   LogIn,
   Home,
   Flame,
+  Gift,
+  ChevronDown,
 } from "lucide-react";
 import { FemaleSymbolIcon, MaleSymbolIcon } from "./icons/GenderIcons";
 import { useStore } from "../context/StoreContext";
@@ -37,19 +39,22 @@ export default function Header() {
   const isHomeActive = isHomePage;
   const isWomenActive = pathname.startsWith("/women");
   const isMenActive = pathname.startsWith("/men");
+  const isGiftsActive = pathname.startsWith("/gifts");
   const isShopActive = pathname.startsWith("/product");
   const isDealsActive =
     pathname.includes("Top%20Deals") || pathname.includes("deals");
 
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileGiftsOpen, setMobileGiftsOpen] = useState(true);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
     const handleScroll = () => {
-      setIsScrolled(window.scrollY > 20);
+      const nextScrolled = window.scrollY > 20;
+      setIsScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
     };
     handleScroll();
     window.addEventListener("scroll", handleScroll, { passive: true });
@@ -59,10 +64,11 @@ export default function Header() {
   return (
     <>
       <header
-        className={`w-full z-40 transition-all duration-300 ${
+        style={{ top: "var(--top-banner-h, 0px)" }}
+        className={`sticky w-full z-40 transition-[top,background-color,border-color,box-shadow] duration-300 ease-out ${
           isScrolled
-            ? "sticky top-0 bg-white/95 backdrop-blur-md shadow-xs border-b border-[#eae6de]/80"
-            : "sticky top-0 bg-transparent border-transparent"
+            ? "bg-white/95 backdrop-blur-xs shadow-xs border-b border-[#eae6de]/80"
+            : "bg-transparent border-transparent"
         }`}
       >
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8">
@@ -151,6 +157,81 @@ export default function Header() {
                   <span>MEN</span>
                 </span>
               </Link>
+
+              {/* GIFTS Dropdown Menu (For Her / For Him) */}
+              <div
+                className="relative group"
+                onMouseEnter={() => setActiveDropdown("gifts")}
+                onMouseLeave={() => setActiveDropdown(null)}
+              >
+                <Link
+                  href="/gifts"
+                  className={`flex items-center text-[13px] tracking-[0.14em] uppercase transition-colors relative py-2 ${
+                    isGiftsActive
+                      ? "font-semibold text-[#1c1208] after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-full after:h-[2px] after:bg-[#B8933F]"
+                      : "font-medium text-[#1c1208] hover:text-[#B8933F]"
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <span
+                      className={`transition-all duration-300 ease-out flex items-center justify-center overflow-hidden shrink-0 text-[#B8933F] ${
+                        isGiftsActive
+                          ? "w-4 max-w-[18px] opacity-100 translate-x-0"
+                          : "w-0 max-w-0 opacity-0 -translate-x-1.5 group-hover:w-4 group-hover:max-w-[18px] group-hover:opacity-100 group-hover:translate-x-0"
+                      }`}
+                    >
+                      <Gift className="w-3.5 h-3.5" />
+                    </span>
+                    <span>GIFTS</span>
+                    <ChevronDown className="w-3.5 h-3.5 transition-transform duration-200 group-hover:rotate-180" />
+                  </span>
+                </Link>
+
+                {/* Dropdown Panel */}
+                <div
+                  className={`absolute left-0 top-full pt-1 w-56 transition-all duration-200 z-50 ${
+                    activeDropdown === "gifts"
+                      ? "opacity-100 visible translate-y-0"
+                      : "opacity-0 invisible -translate-y-1 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0"
+                  }`}
+                >
+                  <div className="bg-white/98 backdrop-blur-md border border-[#EAE3D5] shadow-xl rounded-xl py-2 overflow-hidden">
+                    <Link
+                      href="/gifts/for-her"
+                      onClick={() => setActiveDropdown(null)}
+                      className="flex items-center gap-3 px-4 py-2.5 text-xs text-[#1c1208] hover:bg-[#FAF6EE] hover:text-[#B8933F] transition-colors"
+                    >
+                      <FemaleSymbolIcon className="w-4 h-4 text-[#B8933F] shrink-0" />
+                      <div>
+                        <span className="font-semibold tracking-wide uppercase block">
+                          For Her
+                        </span>
+                        <span className="text-[10px] text-[#767069]">
+                          Gift For Her Jewellery
+                        </span>
+                      </div>
+                    </Link>
+
+                    <div className="border-t border-[#f0ece5] mx-3" />
+
+                    <Link
+                      href="/gifts/for-him"
+                      onClick={() => setActiveDropdown(null)}
+                      className="flex items-center gap-3 px-4 py-2.5 text-xs text-[#1c1208] hover:bg-[#FAF6EE] hover:text-[#B8933F] transition-colors"
+                    >
+                      <MaleSymbolIcon className="w-4 h-4 text-[#B8933F] shrink-0" />
+                      <div>
+                        <span className="font-semibold tracking-wide uppercase block">
+                          For Him
+                        </span>
+                        <span className="text-[10px] text-[#767069]">
+                          Gift For Him Jewellery
+                        </span>
+                      </div>
+                    </Link>
+                  </div>
+                </div>
+              </div>
 
               {/* TOP DEALS [SALE] (with Deals Flame icon on hover/active) */}
               <Link
@@ -469,6 +550,48 @@ export default function Header() {
                   </div>
               
                 </Link>
+
+                {/* Mobile GIFTS Accordion Dropdown */}
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setMobileGiftsOpen((prev) => !prev)}
+                    className={`w-full flex items-center justify-between text-sm font-semibold tracking-wider uppercase transition-colors cursor-pointer ${
+                      isGiftsActive ? "text-[#B8933F]" : "text-[#1c1208] hover:text-[#B8933F]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Gift className="w-4 h-4 text-[#B8933F]" />
+                      <span>GIFTS</span>
+                    </div>
+                    <ChevronDown
+                      className={`w-4 h-4 transition-transform duration-200 ${
+                        mobileGiftsOpen ? "rotate-180 text-[#B8933F]" : "text-[#767069]"
+                      }`}
+                    />
+                  </button>
+
+                  {mobileGiftsOpen && (
+                    <div className="pl-6 space-y-2 border-l border-[#EAE3D5] ml-2">
+                      <Link
+                        href="/gifts/for-her"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="flex items-center gap-2 text-xs font-medium tracking-wider uppercase text-[#6E675F] hover:text-[#B8933F] py-1"
+                      >
+                        <FemaleSymbolIcon className="w-3.5 h-3.5 text-[#B8933F]" />
+                        <span>For Her</span>
+                      </Link>
+                      <Link
+                        href="/gifts/for-him"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="flex items-center gap-2 text-xs font-medium tracking-wider uppercase text-[#6E675F] hover:text-[#B8933F] py-1"
+                      >
+                        <MaleSymbolIcon className="w-3.5 h-3.5 text-[#B8933F]" />
+                        <span>For Him</span>
+                      </Link>
+                    </div>
+                  )}
+                </div>
                 <Link
                   href="/top-deals"
                   onClick={() => setMobileMenuOpen(false)}

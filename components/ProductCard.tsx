@@ -67,6 +67,8 @@ export default function ProductCard({ product }: ProductCardProps) {
 
   const wishlisted = isInWishlist(product.id);
   const discountBadge = getProductDiscountPercentage(product);
+  const cleanPct = discountBadge.replace(/^-/, "").trim().toUpperCase();
+  const formattedDiscountTag = cleanPct.includes("OFF") ? cleanPct : `${cleanPct} OFF`;
   const stockCount = getProductStock(product);
 
   const handleNextImage = (e: React.MouseEvent) => {
@@ -84,7 +86,7 @@ export default function ProductCard({ product }: ProductCardProps) {
   // Render 5 stars based on rating
   const renderStars = (rating: number) => {
     return (
-      <div className="flex items-center justify-center gap-0.5 text-[#E69C24]">
+      <div className="flex items-center justify-start gap-0.5 text-[#E69C24]">
         {[1, 2, 3, 4, 5].map((star) => {
           const isFull = rating >= star;
           const isHalf = rating >= star - 0.5 && rating < star;
@@ -107,7 +109,7 @@ export default function ProductCard({ product }: ProductCardProps) {
 
   return (
     <div
-      className="group flex flex-col bg-white text-center transition-all duration-300 border border-[#EAE3D5] hover:border-[#B8933F] rounded-xl sm:rounded-2xl overflow-hidden relative shadow-none hover:shadow-md"
+      className="group w-full min-w-0 flex flex-col bg-transparent text-left overflow-hidden relative"
       onMouseEnter={() => {
         setIsHovered(true);
         if (currentImageIndex === 0 && images.length > 1) {
@@ -119,13 +121,13 @@ export default function ProductCard({ product }: ProductCardProps) {
         setCurrentImageIndex(0); // Return to primary image on mouse leave
       }}
     >
-      {/* ── Image & Action Area: Touches the Top, Left, and Right Borders ── */}
-      <div className="relative aspect-square w-full bg-[#FAF9F7] overflow-hidden flex items-center justify-center">
+      {/* ── Image & Action Area (Subtle rounded corners) ── */}
+      <div className="relative aspect-square w-full bg-[#FAF9F7] rounded-lg overflow-hidden flex items-center justify-center">
         
-        {/* Percentage Offer Badge (Always visible on every card) */}
-        <div className="absolute top-2 left-2 z-20 pointer-events-none">
-          <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#B8933F] text-white text-[9px] sm:text-[10px] font-semibold flex items-center justify-center shadow-xs">
-            {discountBadge}
+        {/* Top-Left Rectangular Offer Tag (e.g. 13% OFF) */}
+        <div className="absolute top-2.5 left-2.5 z-20 pointer-events-none">
+          <span className="inline-flex items-center px-2 py-0.5 rounded-[4px] bg-[#1C1208]/60 backdrop-blur-xs text-white text-[10px] sm:text-[11px] font-semibold tracking-wide leading-tight shadow-xs">
+            {formattedDiscountTag}
           </span>
         </div>
 
@@ -188,29 +190,8 @@ export default function ProductCard({ product }: ProductCardProps) {
           </>
         )}
 
-        {/* Floating Action Buttons on Top-Right (Wishlist, Quick View - Compare removed) */}
-        <div className="absolute top-2 right-2 z-20 flex flex-col gap-1.5 sm:gap-2 opacity-0 group-hover:opacity-100 transform translate-x-2 group-hover:translate-x-0 transition-all duration-300">
-          
-          {/* Wishlist Heart */}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              toggleWishlist(product.id);
-            }}
-            title={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
-            className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-white/90 hover:bg-white border border-[#EAE3D5] flex items-center justify-center transition-transform hover:scale-110 active:scale-95 ${
-              wishlisted ? "text-[#B8933F]" : "text-[#333] hover:text-[#B8933F]"
-            }`}
-          >
-            <Heart
-              className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${
-                wishlisted ? "fill-[#B8933F] stroke-[#B8933F]" : "stroke-[1.6]"
-              }`}
-            />
-          </button>
-
+        {/* Floating View Details Action on Top-Right Hover */}
+        <div className="absolute top-2.5 right-2.5 z-20 flex flex-col gap-1.5 opacity-0 group-hover:opacity-100 transform translate-x-2 group-hover:translate-x-0 transition-all duration-300">
           {/* View Product Details (Direct Link - No Modal) */}
           <Link
             href={productLink}
@@ -235,38 +216,69 @@ export default function ProductCard({ product }: ProductCardProps) {
         </div>
       </div>
 
-      {/* ── Product Info Below Image (Compact & Proportional) ── */}
-      <div className="p-2 sm:p-2.5 pb-2.5 flex flex-col items-center justify-between flex-1">
-        {/* Title */}
-        <Link href={productLink} className="block w-full">
-          <h4 className="text-[11px] sm:text-[13px] text-[#1C1208] font-semibold leading-snug line-clamp-1 max-w-[220px] mx-auto text-center group-hover:text-[#B8933F] transition-colors mb-1">
-            {product.title}
-          </h4>
-        </Link>
+      {/* ── Product Info Below Image (Transparent Background, Left Aligned) ── */}
+      <div className="px-0.5 pt-2.5 pb-1 bg-transparent flex flex-col items-start justify-between flex-1 w-full">
+        <div className="w-full">
+          {/* Title */}
+          <Link href={productLink} className="block w-full">
+            <h4 className="text-[12px] sm:text-[13.5px] text-[#1C1208] font-medium leading-snug line-clamp-1 w-full text-left group-hover:text-[#B8933F] transition-colors mb-0.5">
+              {product.title}
+            </h4>
+          </Link>
 
-        {/* Rating Stars */}
-        <div className="mb-1 scale-75 sm:scale-85 origin-center">
-          {renderStars(product.rating)}
-        </div>
-
-        {/* Indian Price */}
-        <div className="flex items-center gap-1 sm:gap-1.5">
-          <span className="text-[11.5px] sm:text-[13.5px] font-semibold text-[#B8933F] tracking-tight">
-            {product.price}
-          </span>
-          {comparePrice && (
-            <span className="text-[9px] sm:text-[11px] text-[#9E9790] line-through">
-              {comparePrice}
-            </span>
+          {/* Subtle Metal / Category Subtitle */}
+          {(product.metal || product.category) && (
+            <p className="text-[10.5px] sm:text-[11.5px] text-[#767069] line-clamp-1 text-left mb-1">
+              {product.metal || product.category}
+            </p>
           )}
+
+          {/* Rating Stars & Stock Row */}
+          <div className="mb-1 flex items-center justify-between gap-2 w-full">
+            <div className="flex items-center justify-start gap-1 scale-85 origin-left">
+              {renderStars((product.reviewsCount ?? 0) > 0 ? product.rating : 0)}
+              <span className="text-[11px] text-[#767069] font-medium">
+                ({product.reviewsCount ?? 0})
+              </span>
+            </div>
+            <span className="text-[9px] sm:text-[10px] font-medium text-[#2E7D32] flex items-center gap-1 whitespace-nowrap">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#2E7D32]" />
+              {stockCount <= 5 ? `Only ${stockCount} left` : `${stockCount} in stock`}
+            </span>
+          </div>
         </div>
 
-        {/* Stock Count Display */}
-        <div className="mt-1 flex items-center justify-center gap-1 text-[9px] sm:text-[10px] font-medium text-[#2E7D32]">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#2E7D32] animate-pulse" />
-          <span>
-            {stockCount <= 5 ? `Only ${stockCount} left` : `In Stock: ${stockCount} units`}
-          </span>
+        {/* Price + Wishlist Heart Row */}
+        <div className="flex items-center justify-between gap-2 w-full mt-0.5">
+          <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
+            <span className="text-[12px] sm:text-[13.5px] font-semibold text-[#1C1208] tracking-tight">
+              {product.price}
+            </span>
+            {comparePrice && (
+              <span className="text-[9.5px] sm:text-[11px] text-[#9E9790] line-through">
+                {comparePrice}
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              toggleWishlist(product.id);
+            }}
+            aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
+            className={`p-0.5 transition-transform hover:scale-110 active:scale-95 cursor-pointer shrink-0 ${
+              wishlisted ? "text-[#B8933F]" : "text-[#767069] hover:text-[#1C1208]"
+            }`}
+          >
+            <Heart
+              className={`w-4 h-4 ${
+                wishlisted ? "fill-[#B8933F] stroke-[#B8933F]" : "stroke-[1.5]"
+              }`}
+            />
+          </button>
         </div>
 
         {/* Mobile-only visible Add to Cart button */}

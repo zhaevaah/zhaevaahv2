@@ -15,6 +15,11 @@ import {
   setUser as reduxSetUser,
   clearAuth as reduxClearAuth,
 } from "../redux/slices/authSlice";
+import {
+  apiGetMe,
+  handleFrontendSessionExpired,
+  isJwtTokenExpired,
+} from "../lib/api";
 
 export interface ProductVariantConfig {
   enablePurity?: boolean;
@@ -65,6 +70,7 @@ export interface Product {
   gender?: "men" | "women" | "unisex" | string;
   metal?: string;
   gemstone?: string;
+  tags?: string[];
   description?: string;
   isAvailable?: boolean;
   stoneColors?: { name: string; hex: string; image?: string }[];
@@ -157,6 +163,56 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setToastMessage(null);
     }, 3200);
   };
+
+  // Auto-logout and redirect to /auth whenever stored JWT expires or backend rejects it
+  useEffect(() => {
+    const checkSessionValidity = () => {
+      if (typeof window === "undefined") return;
+      const token = localStorage.getItem("zhaevaah_token");
+      const savedUser = localStorage.getItem("zhaevaah_user");
+
+      if (token && isJwtTokenExpired(token)) {
+        dispatch(reduxClearAuth());
+        handleFrontendSessionExpired(true);
+        return;
+      }
+
+      if (!token && (savedUser || isLoggedIn)) {
+        dispatch(reduxClearAuth());
+      }
+    };
+
+    const onSessionExpired = () => {
+      dispatch(reduxClearAuth());
+      setToastMessage("Session expired. Please sign in again.");
+    };
+
+    checkSessionValidity();
+
+    // Verify token once against backend when a token exists on load
+    if (typeof window !== "undefined") {
+      const token = localStorage.getItem("zhaevaah_token");
+      if (token && !isJwtTokenExpired(token)) {
+        apiGetMe().catch(() => {});
+      }
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        checkSessionValidity();
+      }
+    };
+
+    const interval = setInterval(checkSessionValidity, 30000);
+    window.addEventListener("zhaevaah-session-expired", onSessionExpired);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("zhaevaah-session-expired", onSessionExpired);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [dispatch, isLoggedIn]);
 
   const setIsCartOpen = (open: boolean) => {
     dispatch(reduxSetCartOpen(open));

@@ -25,21 +25,7 @@ import { apiPlaceOrder, apiGetAddresses, apiValidateCoupon } from "../lib/api";
 import GoogleSignInButton from "./GoogleSignInButton";
 import { initiateRazorpayCheckout } from "../lib/razorpay";
 import PaymentMethodsStrip from "./PaymentMethodsStrip";
-
-const INDIAN_STATES = [
-  "Maharashtra",
-  "Delhi",
-  "Karnataka",
-  "Gujarat",
-  "Tamil Nadu",
-  "Telangana",
-  "West Bengal",
-  "Rajasthan",
-  "Uttar Pradesh",
-  "Kerala",
-  "Punjab",
-  "Haryana",
-];
+import { INDIAN_STATES } from "../data/indianStates";
 
 export default function CheckoutPageContent() {
   const { cart, cartTotal, showToast, clearCart, user, isLoggedIn } = useStore();
@@ -304,39 +290,36 @@ export default function CheckoutPageContent() {
 
   // ── Reusable Order Review Box (Used both in Mobile sequence and Desktop sidebar) ──
   const renderOrderReviewBox = () => (
-    <div className="bg-white border border-[#EAE3D5] rounded-2xl p-6 sm:p-7 shadow-xs space-y-5">
-      <div className="flex items-center justify-between border-b border-[#EAE3D5] pb-3">
-        <h3 className="font-montserrat text-sm sm:text-base font-bold text-[#1C1208] flex items-center gap-2">
-          <ShoppingBag className="w-4 h-4 text-[#B8933F]" />
+    <div className="bg-white border border-[#EAE3D5] rounded-2xl p-4 sm:p-7 shadow-xs space-y-4 sm:space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#EAE3D5] pb-2.5 sm:pb-3">
+        <h3 className="font-montserrat text-[11px] sm:text-base font-bold text-[#1C1208] flex items-center gap-1.5 sm:gap-2">
+          <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#B8933F] shrink-0" />
           <span>Order Review ({cart.length} {cart.length === 1 ? "Item" : "Items"})</span>
         </h3>
-        <span className="text-xs text-[#2A9D8F] font-semibold bg-[#E8F5E9] px-2.5 py-0.5 rounded-full">
+        <span className="text-[9px] sm:text-xs text-[#2A9D8F] font-semibold bg-[#E8F5E9] px-2 sm:px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
           Free Insured Delivery
         </span>
       </div>
 
       {/* Items List */}
-      <div className="space-y-4 max-h-80 overflow-y-auto pr-1 divide-y divide-[#F0ECE5]">
+      <div className="space-y-3 sm:space-y-4 max-h-80 overflow-y-auto pr-1 divide-y divide-[#F0ECE5]">
         {cart.map((item) => (
-          <div key={item.id} className="pt-3 first:pt-0 flex items-center gap-3.5">
-            <div className="relative w-16 h-16 bg-[#FAF9F7] border border-[#EAE3D5] rounded-xl p-1 flex-shrink-0 overflow-hidden">
+          <div key={item.id} className="pt-3 first:pt-0 flex items-center gap-3 sm:gap-3.5">
+            <div className="relative w-14 h-14 sm:w-16 sm:h-16 bg-[#FAF9F7] border border-[#EAE3D5] rounded-xl flex-shrink-0 overflow-hidden">
               <Image
-                src={item.image}
+                src={item.image || "/category/ring.webp"}
                 alt={item.title}
                 fill
                 sizes="64px"
-                className="object-contain"
+                className="object-cover"
               />
-              <span className="absolute -top-1 -right-1 bg-[#1C1208] text-white text-[10px] font-bold w-4.5 h-4.5 rounded-full flex items-center justify-center shadow-xs">
-                {item.quantity}
-              </span>
             </div>
 
             <div className="flex-1 min-w-0">
-              <h4 className="font-montserrat text-xs font-semibold text-[#1C1208] truncate">
+              <h4 className="font-montserrat text-[11px] sm:text-xs font-semibold text-[#1C1208] truncate">
                 {item.title}
               </h4>
-              <div className="text-[11px] text-[#767069] mt-0.5 flex items-center gap-1.5 flex-wrap">
+              <div className="text-[10px] sm:text-[11px] text-[#767069] mt-0.5 flex items-center gap-1.5 flex-wrap">
                 {item.selectedPurity && (
                   <span className="text-[#B8933F] font-medium">{item.selectedPurity}</span>
                 )}
@@ -410,7 +393,7 @@ export default function CheckoutPageContent() {
                   handleApplyCoupon();
                 }
               }}
-              className="flex-1 px-3.5 py-2.5 bg-[#FAF9F7] border border-[#DDD5C7] rounded-xl text-xs font-mono uppercase text-[#1C1208] placeholder:text-[#999] focus:outline-none focus:border-[#B8933F]"
+              className="flex-1 min-w-0 px-3 sm:px-3.5 py-2 sm:py-2.5 bg-[#FAF9F7] border border-[#DDD5C7] rounded-xl text-[11px] sm:text-xs font-mono uppercase text-[#1C1208] placeholder:text-[#999] focus:outline-none focus:border-[#B8933F]"
             />
             <button
               type="button"
@@ -509,6 +492,91 @@ export default function CheckoutPageContent() {
     </div>
   );
 
+  // ── Reusable Minimal Payment Options Card ──
+  const renderPaymentSection = (scope: "mobile" | "desktop") => (
+    <div className="bg-white border border-[#EAE3D5] rounded-2xl p-4 sm:p-5 shadow-xs space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#EAE3D5] pb-2">
+        <h2 className="font-montserrat text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[#1C1208] flex items-center gap-1.5">
+          <Lock className="w-3.5 h-3.5 text-[#B8933F] shrink-0" />
+          <span>3. Payment Options</span>
+        </h2>
+        <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] text-[#2E7D32] font-semibold bg-[#E8F5E9] px-2 py-0.5 rounded-full border border-[#C8E6C9] whitespace-nowrap shrink-0">
+          <ShieldCheck className="w-3 h-3 shrink-0" />
+          <span>256-Bit Encrypted</span>
+        </span>
+      </div>
+
+      <div className="space-y-2">
+        {/* Pay Online */}
+        <label
+          className={`flex items-start gap-2.5 p-2.5 sm:p-3 border rounded-xl cursor-pointer transition-colors ${
+            paymentMethod === "razorpay"
+              ? "border-[#B8933F] bg-[#FAF6EE]"
+              : "border-[#EAE3D5] bg-white hover:border-[#DDD5C7]"
+          }`}
+        >
+          <input
+            type="radio"
+            name={`paymentMethod-${scope}`}
+            checked={paymentMethod === "razorpay"}
+            onChange={() => setPaymentMethod("razorpay")}
+            className="accent-[#B8933F] w-3.5 h-3.5 mt-0.5 shrink-0 cursor-pointer"
+          />
+          <div className="flex-1 min-w-0">
+            <span className="text-[11px] sm:text-xs font-semibold text-[#1C1208] uppercase tracking-wider block">
+              Pay Online
+            </span>
+            <div className="mt-1.5 w-full max-w-full overflow-hidden">
+              <PaymentMethodsStrip compact />
+            </div>
+          </div>
+        </label>
+
+        {/* Cash on Delivery */}
+        <label
+          className={`flex items-start gap-2.5 p-2.5 sm:p-3 border rounded-xl cursor-pointer transition-colors ${
+            paymentMethod === "cod"
+              ? "border-[#B8933F] bg-[#FAF6EE]"
+              : "border-[#EAE3D5] bg-white hover:border-[#DDD5C7]"
+          }`}
+        >
+          <input
+            type="radio"
+            name={`paymentMethod-${scope}`}
+            checked={paymentMethod === "cod"}
+            onChange={() => setPaymentMethod("cod")}
+            className="accent-[#B8933F] w-3.5 h-3.5 mt-0.5 shrink-0 cursor-pointer"
+          />
+          <div className="flex-1 min-w-0">
+            <span className="text-[11px] sm:text-xs font-semibold text-[#1C1208] uppercase tracking-wider block">
+              Pay on Delivery (Cash / UPI)
+            </span>
+            <p className="text-[10px] text-[#6E675F] mt-0.5">
+              Orders up to ₹50,000 across India • Verified via OTP
+            </p>
+          </div>
+        </label>
+      </div>
+    </div>
+  );
+
+  const renderPlaceOrderButton = () => (
+    <button
+      type="submit"
+      disabled={isProcessing || cart.length === 0}
+      className="w-full py-3 sm:py-3.5 bg-gradient-to-r from-[#B8933F] via-[#C59F4E] to-[#B8933F] hover:from-[#A8832F] hover:to-[#B8933F] text-white text-xs sm:text-sm uppercase font-bold tracking-[0.18em] rounded-2xl shadow-md hover:shadow-lg transition-all active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+    >
+      <Lock className="w-4 h-4" />
+      <span>
+        {isProcessing
+          ? "INITIALIZING PAYMENT..."
+          : paymentMethod === "razorpay"
+          ? `PAY ONLINE • ₹${finalTotal.toLocaleString("en-IN")}`
+          : `CONFIRM ORDER (COD) • ₹${finalTotal.toLocaleString("en-IN")}`}
+      </span>
+    </button>
+  );
+
   // ── Order Confirmed State ──
   if (step === "confirmed") {
     return (
@@ -600,32 +668,32 @@ export default function CheckoutPageContent() {
   }
 
   return (
-    <div className="w-full bg-[#FAF9F7] py-10 sm:py-14 font-poppins min-h-screen">
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="w-full bg-[#FAF9F7] py-6 sm:py-14 font-poppins min-h-screen">
+      <div className="max-w-[1360px] mx-auto px-3 sm:px-6 lg:px-8">
         
         {/* Checkout Header */}
-        <div className="mb-8">
-          <h1 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#1C1208] tracking-tight">
+        <div className="mb-5 sm:mb-8">
+          <h1 className="font-serif-luxury text-xl sm:text-3xl font-bold text-[#1C1208] tracking-tight">
             Secure Jewellery Checkout
           </h1>
         </div>
 
         {/* ── Main Two-Column Layout ── */}
-        <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 items-start">
           
           {/* ── Left Column: Checkout Sequence (approx 7 cols) ── */}
-          <div className="lg:col-span-7 space-y-7">
+          <div className="lg:col-span-7 space-y-4 sm:space-y-7">
             
             {/* 1. Contact Information Card */}
-            <div className="bg-white border border-[#EAE3D5] rounded-2xl p-6 sm:p-7 shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-[#EAE3D5] pb-3">
-                <h2 className="font-montserrat text-sm font-semibold uppercase tracking-wider text-[#1C1208] flex items-center gap-2">
+            <div className="bg-white border border-[#EAE3D5] rounded-2xl p-4 sm:p-7 shadow-xs space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-[#EAE3D5] pb-2.5 sm:pb-3">
+                <h2 className="font-montserrat text-xs sm:text-sm font-semibold uppercase tracking-wider text-[#1C1208] flex items-center gap-2 whitespace-nowrap">
                   <span>1. Contact Information</span>
                 </h2>
                 {!isLoggedIn && (
                   <Link
                     href="/auth"
-                    className="text-xs text-[#B8933F] hover:underline font-medium"
+                    className="text-[11px] sm:text-xs text-[#B8933F] hover:underline font-medium whitespace-nowrap shrink-0"
                   >
                     Log In for VIP Perks
                   </Link>
@@ -634,14 +702,14 @@ export default function CheckoutPageContent() {
 
               {/* Google Quick Sign-In or Logged In Status Banner */}
               {!isLoggedIn ? (
-                <div className="p-3.5 bg-[#FAF6EE] border border-[#B8933F]/30 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="p-3 sm:p-3.5 bg-[#FAF6EE] border border-[#B8933F]/30 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
                     <Sparkles className="w-4 h-4 text-[#B8933F] shrink-0" />
                     <div>
                       <span className="text-xs font-semibold text-[#1C1208] block">
                         Fast Checkout with Google
                       </span>
-                      <span className="text-[11px] text-[#767069]">
+                      <span className="text-[10.5px] sm:text-[11px] text-[#767069]">
                         1-click address autofill &amp; automatic VIP rewards enrollment
                       </span>
                     </div>
@@ -656,22 +724,23 @@ export default function CheckoutPageContent() {
                   </div>
                 </div>
               ) : (
-                <div className="p-3 bg-[#F0F8F5] border border-[#C8E6C9] rounded-xl flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs text-[#2E7D32]">
-                    <BadgeCheck className="w-4 h-4 text-[#2E7D32]" />
-                    <span>
-                      Ordering as <strong>{user?.name || "VIP Customer"}</strong> ({user?.email})
+                <div className="p-2.5 sm:p-3 bg-[#F0F8F5] border border-[#C8E6C9] rounded-xl flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 sm:gap-2 text-[10.5px] sm:text-xs text-[#2E7D32] min-w-0">
+                    <BadgeCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#2E7D32] shrink-0" />
+                    <span className="leading-snug min-w-0 truncate">
+                      Ordering as <strong>{user?.name || "VIP Customer"}</strong>{" "}
+                      <span className="text-[10px] sm:text-xs">({user?.email})</span>
                     </span>
                   </div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#B8933F] bg-[#FAF6EE] px-2.5 py-0.5 rounded-full border border-[#B8933F]/30">
+                  <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-[#B8933F] bg-[#FAF6EE] px-2 sm:px-2.5 py-0.5 rounded-full border border-[#B8933F]/30 whitespace-nowrap shrink-0">
                     {user?.vipTier || "Gold VIP Member"}
                   </span>
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
                 <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#1C1208] mb-1.5">
+                  <label className="block text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[#1C1208] mb-1.5">
                     Email Address *
                   </label>
                   <input
@@ -707,20 +776,21 @@ export default function CheckoutPageContent() {
             </div>
 
             {/* 2. Insured Delivery Address Card */}
-            <div className="bg-white border border-[#EAE3D5] rounded-2xl p-6 sm:p-7 shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-[#EAE3D5] pb-3">
-                <h2 className="font-montserrat text-sm font-semibold uppercase tracking-wider text-[#1C1208] flex items-center gap-2">
-                  <Truck className="w-4 h-4 text-[#B8933F]" />
+            <div className="bg-white border border-[#EAE3D5] rounded-2xl p-4 sm:p-7 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#EAE3D5] pb-2.5 sm:pb-3">
+                <h2 className="font-montserrat text-[10.5px] sm:text-sm font-semibold uppercase tracking-wide sm:tracking-wider text-[#1C1208] flex items-center gap-1.5 sm:gap-2">
+                  <Truck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#B8933F] shrink-0" />
                   <span>2. Delivery Address (India)</span>
                 </h2>
-                <span className="text-xs text-[#2A9D8F] font-semibold flex items-center gap-1 bg-[#E8F5E9] px-2.5 py-0.5 rounded-full border border-[#C8E6C9]">
-                  <ShieldCheck className="w-3.5 h-3.5" /> 100% Insured Transit
+                <span className="text-[9px] sm:text-xs text-[#2A9D8F] font-semibold flex items-center gap-1 bg-[#E8F5E9] px-2 sm:px-2.5 py-0.5 rounded-full border border-[#C8E6C9] whitespace-nowrap shrink-0">
+                  <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  <span>100% Insured Transit</span>
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
                 <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#1C1208] mb-1.5">
+                  <label className="block text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[#1C1208] mb-1.5">
                     First Name *
                   </label>
                   <input
@@ -829,9 +899,9 @@ export default function CheckoutPageContent() {
                     onChange={(e) => setIsGift(e.target.checked)}
                     className="accent-[#B8933F] w-4 h-4 rounded"
                   />
-                  <span className="flex items-center gap-1.5 font-medium text-[#1C1208]">
-                    <Gift className="w-4 h-4 text-[#B8933F]" />
-                    This is a surprise gift — Include complimentary velvet presentation box &amp; custom card
+                  <span className="flex items-center gap-1.5 font-medium text-[#1C1208] text-[11px] sm:text-xs">
+                    <Gift className="w-4 h-4 text-[#B8933F] shrink-0" />
+                    This is a surprise gift — Include complimentary gift wrap &amp; custom card
                   </span>
                 </label>
 
@@ -869,112 +939,21 @@ export default function CheckoutPageContent() {
               </div>
             </div>
 
-            {/* ── MOBILE ONLY: Order Review & Pricing (Appears before Payment Options on Mobile so user reviews their bag first!) ── */}
-            <div className="block lg:hidden">
+            {/* ── MOBILE ONLY: Order Review, Minimal Payment & CTA, and Trust Card ── */}
+            <div className="block lg:hidden space-y-4">
               {renderOrderReviewBox()}
-            </div>
-
-            {/* ── 3. (Desktop) / 4. (Mobile) Payment Options Card — AT THE VERY LAST! ── */}
-            <div className="bg-white border border-[#EAE3D5] rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
-              <div className="flex items-center justify-between border-b border-[#EAE3D5] pb-2.5">
-                <h2 className="font-montserrat text-xs sm:text-sm font-semibold uppercase tracking-wider text-[#1C1208] flex items-center gap-2">
-                  <Lock className="w-4 h-4 text-[#B8933F]" />
-                  <span>3. Payment Options</span>
-                </h2>
-                <div className="flex items-center gap-1.5 text-[10px] text-[#2E7D32] font-semibold bg-[#E8F5E9] px-2.5 py-0.5 rounded-full border border-[#C8E6C9]">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>256-Bit Bank Encryption</span>
-                </div>
-              </div>
-
-              {/* Radio options */}
-              <div className="space-y-2.5">
-                
-                {/* Pay Online */}
-                <label
-                  className={`block p-3 sm:p-3.5 border-2 rounded-2xl cursor-pointer transition-all ${
-                    paymentMethod === "razorpay"
-                      ? "border-[#B8933F] bg-[#FAF6EE] shadow-xs"
-                      : "border-[#EAE3D5] bg-white hover:border-[#DDD5C7]"
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      checked={paymentMethod === "razorpay"}
-                      onChange={() => setPaymentMethod("razorpay")}
-                      className="accent-[#B8933F] w-4 h-4 mt-1 shrink-0 cursor-pointer"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <span className="text-xs sm:text-sm font-bold text-[#1C1208] uppercase tracking-wider block">
-                        Pay Online
-                      </span>
-
-                      {/* Supported Badges */}
-                      <div className="mt-1.5 w-full max-w-full overflow-hidden">
-                        <PaymentMethodsStrip compact />
-                      </div>
-                    </div>
-                  </div>
-                </label>
-
-                {/* Cash on Delivery */}
-                <label
-                  className={`block p-3 sm:p-3.5 border-2 rounded-2xl cursor-pointer transition-all ${
-                    paymentMethod === "cod"
-                      ? "border-[#B8933F] bg-[#FAF6EE] shadow-xs"
-                      : "border-[#EAE3D5] bg-white hover:border-[#DDD5C7]"
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      checked={paymentMethod === "cod"}
-                      onChange={() => setPaymentMethod("cod")}
-                      className="accent-[#B8933F] w-4 h-4 mt-1 shrink-0 cursor-pointer"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <span className="text-xs sm:text-sm font-bold text-[#1C1208] uppercase tracking-wider block">
-                        Pay on Delivery (Cash / UPI at Doorstep)
-                      </span>
-                      <p className="text-[10px] sm:text-[11px] text-[#6E675F] mt-0.5">
-                        Available on orders up to ₹50,000 across India. Verified via OTP at delivery.
-                      </p>
-                    </div>
-                  </div>
-                </label>
-
-              </div>
-            </div>
-
-            {/* ── Place Order CTA Button — DIRECTLY AFTER PAYMENT OPTIONS! ── */}
-            <button
-              type="submit"
-              disabled={isProcessing || cart.length === 0}
-              className="w-full py-3 sm:py-3.5 bg-gradient-to-r from-[#B8933F] via-[#C59F4E] to-[#B8933F] hover:from-[#A8832F] hover:to-[#B8933F] text-white text-xs sm:text-sm uppercase font-bold tracking-[0.2em] rounded-2xl shadow-lg hover:shadow-xl transition-all active:scale-[0.99] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50"
-            >
-              <Lock className="w-4 h-4" />
-              <span>
-                {isProcessing
-                  ? "INITIALIZING PAYMENT..."
-                  : paymentMethod === "razorpay"
-                  ? `PAY ONLINE • ₹${finalTotal.toLocaleString("en-IN")}`
-                  : `CONFIRM ORDER (COD) • ₹${finalTotal.toLocaleString("en-IN")}`}
-              </span>
-            </button>
-
-            {/* MOBILE ONLY: Authenticity & Trust Guarantees */}
-            <div className="block lg:hidden">
+              {renderPaymentSection("mobile")}
+              {renderPlaceOrderButton()}
               {renderAuthenticityCard()}
             </div>
 
           </div>
 
-          {/* ── Right Column: Desktop Sticky Order Summary & Certifications (approx 5 cols) ── */}
-          <div className="hidden lg:block lg:col-span-5 space-y-6 sticky top-24">
+          {/* ── Right Column (Desktop Big Screen): Sticky Order Review, Minimal Payment & CTA ── */}
+          <div className="hidden lg:block lg:col-span-5 space-y-4 sticky top-24">
             {renderOrderReviewBox()}
+            {renderPaymentSection("desktop")}
+            {renderPlaceOrderButton()}
             {renderAuthenticityCard()}
           </div>
 

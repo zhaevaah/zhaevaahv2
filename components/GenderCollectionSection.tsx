@@ -15,7 +15,11 @@ export default function GenderCollectionSection() {
   const mensList = useAppSelector((state) => state.products.mensItems);
   const status = useAppSelector((state) => state.products.status);
 
+  const hasRequestedRef = React.useRef(false);
+
   useEffect(() => {
+    if (hasRequestedRef.current) return;
+    hasRequestedRef.current = true;
     if (womensList.length === 0) {
       dispatch(fetchWomensProducts({ limit: 8 }));
     }
@@ -29,7 +33,7 @@ export default function GenderCollectionSection() {
 
   return (
     <section className="w-full py-10 sm:py-16 lg:py-20 bg-white">
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6">
         
         {/* ============================================================== */}
         {/* 1. WOMEN'S TRENDING PRODUCTS                                  */}
@@ -58,7 +62,7 @@ export default function GenderCollectionSection() {
           ) : womenTrending.length === 0 ? (
             <ProductGridSkeleton count={5} cols={5} />
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 lg:gap-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-1.5 sm:gap-2 lg:gap-2.5">
               {womenTrending.map((product) => (
                 <ProductCard key={product.id || (product as any).slug} product={product} />
               ))}
@@ -93,7 +97,7 @@ export default function GenderCollectionSection() {
           ) : menTrending.length === 0 ? (
             <ProductGridSkeleton count={5} cols={5} />
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 lg:gap-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-1.5 sm:gap-2 lg:gap-2.5">
               {menTrending.map((product) => (
                 <ProductCard key={product.id || (product as any).slug} product={product} />
               ))}

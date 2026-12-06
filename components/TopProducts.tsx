@@ -15,10 +15,10 @@ export default function TopProducts() {
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    if (products.length === 0) {
+    if (products.length === 0 && status === "idle") {
       dispatch(fetchProducts({ limit: 20 }));
     }
-  }, [dispatch, products.length]);
+  }, [dispatch, products.length, status]);
 
   const handleTabChange = (tabId: string) => {
     if (tabId === activeTab) return;
@@ -46,7 +46,7 @@ export default function TopProducts() {
 
   return (
     <section id="top-products" className="w-full py-8 sm:py-12 lg:py-20 bg-[#FAF9F7] border-y border-[#EAE3D5]/80">
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6">
         
         {/* Section Heading & Subtitle */}
         <div className="text-center max-w-2xl mx-auto mb-6 sm:mb-10">
@@ -90,7 +90,7 @@ export default function TopProducts() {
             No products found in this category.
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 lg:gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-1.5 sm:gap-2 lg:gap-2.5">
             {filtered.map((product) => (
               <ProductCard key={product.id || (product as any).slug} product={product} />
             ))}

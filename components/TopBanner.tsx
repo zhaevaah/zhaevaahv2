@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { X, ChevronLeft, ChevronRight, Check, Copy } from "lucide-react";
-import { apiGetBanners } from "../lib/api";
+import { apiGetBanners, getCachedBanners, invalidateApiCache } from "../lib/api";
 
 interface PromoOffer {
   id: string;
@@ -51,11 +51,72 @@ const DEFAULT_PROMOS: PromoOffer[] = [
 ];
 
 export default function TopBanner() {
+  const bannerRef = useRef<HTMLDivElement>(null);
+  const lastScrollYRef = useRef(0);
   const [isVisible, setIsVisible] = useState(true);
+  const [isScrollHidden, setIsScrollHidden] = useState(false);
   const [promos, setPromos] = useState<PromoOffer[]>(DEFAULT_PROMOS);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  // Hide smoothly when scrolling down, show smoothly when scrolling up
+  useEffect(() => {
+    if (!isVisible) {
+      document.documentElement.style.setProperty("--top-banner-h", "0px");
+      return;
+    }
+
+    lastScrollYRef.current = Math.max(window.scrollY || 0, 0);
+
+    const handleScroll = () => {
+      const currentY = Math.max(window.scrollY || 0, 0);
+      const delta = currentY - lastScrollYRef.current;
+
+      if (currentY <= 24) {
+        setIsScrollHidden(false);
+        lastScrollYRef.current = currentY;
+        return;
+      }
+
+      if (delta > 6 && currentY > 48) {
+        setIsScrollHidden(true);
+        lastScrollYRef.current = currentY;
+      } else if (delta < -6) {
+        setIsScrollHidden(false);
+        lastScrollYRef.current = currentY;
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [isVisible]);
+
+  // Keep Header's sticky top offset synced cleanly with visible banner height
+  useEffect(() => {
+    const updateOffset = () => {
+      if (!isVisible || isScrollHidden || !bannerRef.current) {
+        document.documentElement.style.setProperty("--top-banner-h", "0px");
+      } else {
+        document.documentElement.style.setProperty(
+          "--top-banner-h",
+          `${bannerRef.current.offsetHeight}px`
+        );
+      }
+    };
+
+    updateOffset();
+    if (!bannerRef.current || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(updateOffset);
+    ro.observe(bannerRef.current);
+    return () => ro.disconnect();
+  }, [isVisible, isScrollHidden, currentIndex, promos.length]);
+
+  useEffect(() => {
+    return () => {
+      document.documentElement.style.setProperty("--top-banner-h", "0px");
+    };
+  }, []);
 
   // Check if previously dismissed in this session
   useEffect(() => {
@@ -85,30 +146,51 @@ export default function TopBanner() {
     return () => window.removeEventListener("zhaevaah-home-updated", loadCustom);
   }, []);
 
-  // Fetch dynamic PROMO_TOP banners from backend if configured
+  // Fetch dynamic PROMO_TOP banners from backend if configured (with session cache)
   useEffect(() => {
     let isMounted = true;
-    apiGetBanners("PROMO_TOP")
-      .then((res) => {
-        if (!isMounted) return;
-        const bannerList = res?.banners?.promoTop || res?.banners?.all?.filter((b: any) => b.type === "PROMO_TOP");
-        if (bannerList && bannerList.length > 0) {
-          const dynamicPromos: PromoOffer[] = bannerList.map((b: any, index: number) => ({
-            id: b.id || `promo-db-${index}`,
-            badge: b.badge || "SPECIAL SALE",
-            headline: b.title || "EXQUISITE FINE JEWELLERY PROMOTION",
-            promoCode: b.discount ? b.discount.replace(/[^A-Za-z0-9]/g, "").toUpperCase() : "ZHAEVAAH",
-            link: b.link || "/women",
-          }));
-          setPromos([...dynamicPromos, ...DEFAULT_PROMOS]);
-        }
-      })
-      .catch(() => {
+
+    const applyPromoResponse = (res: any) => {
+      const bannerList = Array.isArray(res?.banners)
+        ? res.banners
+        : res?.grouped?.promoTop ||
+          res?.banners?.promoTop ||
+          res?.banners?.all?.filter((b: any) => b.type === "PROMO_TOP") ||
+          [];
+      if (bannerList.length > 0) {
+        const dynamicPromos: PromoOffer[] = bannerList.map((b: any, index: number) => ({
+          id: b.id || `promo-db-${index}`,
+          badge: b.badge || "SPECIAL SALE",
+          headline: b.title || "EXQUISITE FINE JEWELLERY PROMOTION",
+          promoCode: b.discount ? b.discount.replace(/[^A-Za-z0-9]/g, "").toUpperCase() : "ZHAEVAAH",
+          link: b.link || "/women",
+        }));
+        setPromos([...dynamicPromos, ...DEFAULT_PROMOS]);
+      }
+    };
+
+    const loadPromos = async (bypassCache = false) => {
+      if (bypassCache) invalidateApiCache("/banners");
+      const cached = !bypassCache ? getCachedBanners("PROMO_TOP") : null;
+      if (cached) {
+        if (isMounted) applyPromoResponse(cached);
+        return;
+      }
+      try {
+        const res = await apiGetBanners("PROMO_TOP");
+        if (isMounted) applyPromoResponse(res);
+      } catch {
         // Fallback to rich default festive promotions
-      });
+      }
+    };
+
+    loadPromos(false);
+    const handleRefresh = () => loadPromos(true);
+    window.addEventListener("zhaevaah-home-updated", handleRefresh);
 
     return () => {
       isMounted = false;
+      window.removeEventListener("zhaevaah-home-updated", handleRefresh);
     };
   }, []);
 
@@ -160,7 +242,12 @@ export default function TopBanner() {
 
   return (
     <div
-      className="relative w-full bg-[#B8933F] text-white z-50 select-none border-b border-[#9E7B2F]/40 shadow-xs transition-all duration-300"
+      ref={bannerRef}
+      className={`sticky top-0 w-full bg-[#B8933F] text-white z-[41] select-none border-b border-[#9E7B2F]/40 shadow-xs transition-[transform,opacity] duration-300 ease-out will-change-transform ${
+        isScrollHidden
+          ? "-translate-y-full opacity-0 pointer-events-none"
+          : "translate-y-0 opacity-100"
+      }`}
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >

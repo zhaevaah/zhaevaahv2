@@ -9,7 +9,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { apiGetTestimonials } from "../lib/api";
+import { apiGetTestimonials, getCachedApiResponse, invalidateApiCache } from "../lib/api";
 
 export interface CustomerStory {
   id: number | string;
@@ -17,152 +17,110 @@ export interface CustomerStory {
   quote: string;
   name: string;
   role: string;
-  avatar: string;
+  avatar?: string;
   mediaType?: "image" | "video" | string;
   mediaImage: string;
   videoUrl?: string;
   rating?: number;
 }
 
-const DEFAULT_STORIES: CustomerStory[] = [
-  {
-    id: 1,
-    headline: "100% Certified Fire & Fit",
-    quote:
-      "Adding this diamond solitaire ring to my collection didn’t just elevate my style — it changed how confident I feel walking into every room. The brilliance under warm lights is captivating.",
-    name: "Pooja Hegde",
-    role: "Patron • Mumbai",
-    avatar: "/images/avatar_augusta.jpg",
-    mediaType: "video",
-    mediaImage: "/images/auth_model_1.jpg",
-    videoUrl:
-      "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-    rating: 5,
-  },
-  {
-    id: 2,
-    headline: "Bespoke Bridal Perfection",
-    quote:
-      "Ordered the Nizam Jadau necklace set for my wedding reception. The concierge team assisted with custom neckline fitting and insured express dispatch within 48 hours.",
-    name: "Ananya Sharma",
-    role: "Bridal Patron • New Delhi",
-    avatar: "/images/avatar_donald.jpg",
-    mediaType: "video",
-    mediaImage:
-      "https://ik.imagekit.io/itsgcsspk/zhaevaah/banners/IMG_5854_1795906544899_wo2nz_JCeg_zaLQ.webp",
-    videoUrl:
-      "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
-    rating: 5,
-  },
-  {
-    id: 3,
-    headline: "Zero Hidden Gold Charges",
-    quote:
-      "Authentic BIS hallmarking with IGI certification card included. Exceptional value, total transparency on gold weight, and craftsmanship that rivals the world’s top jewelers.",
-    name: "Vikramaditya Singhania",
-    role: "Patron • Bengaluru",
-    avatar: "/images/avatar_john.jpg",
-    mediaType: "video",
-    mediaImage: "/images/bracelet_hotsell_banner.jpg",
-    videoUrl:
-      "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyBlazes.mp4",
-    rating: 5,
-  },
-  {
-    id: 4,
-    headline: "Exquisite 18KT Rose Gold Finish",
-    quote:
-      "The mirror-polish finish and prong security on the diamond eternity band exceeded all expectations. Delivered in a luxurious tamper-evident velvet presentation box.",
-    name: "Meera Nambiar",
-    role: "Patron • Chennai",
-    avatar: "/images/avatar_augusta.jpg",
-    mediaType: "video",
-    mediaImage:
-      "https://ik.imagekit.io/itsgcsspk/zhaevaah/banners/IMG_5874_1795908720465_7zy9m_Qc9gYiY2H.webp",
-    videoUrl:
-      "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4",
-    rating: 5,
-  },
-  {
-    id: 5,
-    headline: "Heirloom Quality for Generations",
-    quote:
-      "Our family has collected fine jewels for decades. Zhaevaah's solitaire signet and craftsmanship are truly timeless. It has become my everyday signature piece.",
-    name: "Devendra & Sunita Roy",
-    role: "Patron • Kolkata",
-    avatar: "/images/avatar_donald.jpg",
-    mediaType: "video",
-    mediaImage:
-      "https://ik.imagekit.io/itsgcsspk/zhaevaah/categories/Gemini_Generated_Image_6u7t6t6u7t6t6u7t_1796003454789_jr1um_hmqUqL9Hf.webp",
-    videoUrl:
-      "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
-    rating: 5,
-  },
-];
-
 export default function ClientReviews() {
-  const [stories, setStories] = useState<CustomerStory[]>(DEFAULT_STORIES);
+  const [stories, setStories] = useState<CustomerStory[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const total = Math.max(1, stories.length);
-  const [virtualIndex, setVirtualIndex] = useState(stories.length);
+  const [virtualIndex, setVirtualIndex] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
+  const [isInViewport, setIsInViewport] = useState(false);
+  const sectionRef = useRef<HTMLElement | null>(null);
 
-  // Load live testimonials from backend & local storage
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setIsInViewport(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      ([entry]) => setIsInViewport(entry.isIntersecting),
+      { rootMargin: "200px" }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [isLoading, stories.length]);
+
+  // Load live testimonials directly from backend database (using session cache until reload)
   const loadTestimonials = useCallback(async () => {
     try {
-      const saved = localStorage.getItem("zhaevaah_custom_testimonials");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setStories(parsed);
-        }
-      }
+      localStorage.removeItem("zhaevaah_custom_testimonials");
     } catch {}
 
     try {
-      const res = await apiGetTestimonials();
-      if (res?.success && Array.isArray(res.testimonials) && res.testimonials.length > 0) {
+      const cached = getCachedApiResponse("/testimonials");
+      const res = cached || (await apiGetTestimonials());
+      if (res?.success && Array.isArray(res.testimonials)) {
         const mapped: CustomerStory[] = res.testimonials.map((t: any, idx: number) => ({
           id: t.id || idx + 1,
-          name: t.name,
+          name: t.name || "Patron",
           role: t.role || "Patron",
-          avatar: t.avatar || "/images/avatar_augusta.jpg",
+          avatar: t.avatar || "",
           headline: t.headline || "",
-          quote: t.quote,
+          quote: t.quote || "",
           rating: t.rating || 5,
           mediaType: t.mediaType || (t.videoUrl ? "video" : "image"),
-          mediaImage: t.mediaImage || "/images/auth_model_1.jpg",
+          mediaImage: t.mediaImage || "",
           videoUrl: t.videoUrl || "",
         }));
         setStories(mapped);
+      } else {
+        setStories([]);
       }
     } catch (err) {
       console.warn("[ClientReviews] Failed to fetch testimonials from backend:", err);
+      setStories([]);
+    } finally {
+      setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
     loadTestimonials();
-    window.addEventListener("zhaevaah-testimonials-updated", loadTestimonials);
+    const handleRefresh = () => {
+      invalidateApiCache("/testimonials");
+      loadTestimonials();
+    };
+    window.addEventListener("zhaevaah-testimonials-updated", handleRefresh);
     return () => {
-      window.removeEventListener("zhaevaah-testimonials-updated", loadTestimonials);
+      window.removeEventListener("zhaevaah-testimonials-updated", handleRefresh);
     };
   }, [loadTestimonials]);
 
-  // Tripled list allows seamless circular sliding without wrap-around teleportation artifacts
-  const tripledStories = useMemo(() => {
+  // Guarantee enough base slots for 5-card coverflow + seamless circular loop
+  const cycleStories = useMemo(() => {
     if (stories.length === 0) return [];
-    return [
-      ...stories.map((s, idx) => ({ ...s, cloneKey: `prev-${s.id || idx}` })),
-      ...stories.map((s, idx) => ({ ...s, cloneKey: `main-${s.id || idx}` })),
-      ...stories.map((s, idx) => ({ ...s, cloneKey: `next-${s.id || idx}` })),
-    ];
+    if (stories.length >= 4) return stories;
+    const repeated: CustomerStory[] = [];
+    while (repeated.length < 4) {
+      repeated.push(...stories);
+    }
+    return repeated;
   }, [stories]);
 
+  const cycleTotal = Math.max(1, cycleStories.length);
+
+  // Tripled list allows seamless circular sliding without wrap-around teleportation artifacts
+  const tripledStories = useMemo(() => {
+    if (cycleStories.length === 0) return [];
+    return [
+      ...cycleStories.map((s, idx) => ({ ...s, cloneKey: `prev-${s.id || idx}-${idx}` })),
+      ...cycleStories.map((s, idx) => ({ ...s, cloneKey: `main-${s.id || idx}-${idx}` })),
+      ...cycleStories.map((s, idx) => ({ ...s, cloneKey: `next-${s.id || idx}-${idx}` })),
+    ];
+  }, [cycleStories]);
+
   useEffect(() => {
-    setVirtualIndex(stories.length);
-  }, [stories.length]);
+    setVirtualIndex(cycleStories.length);
+  }, [cycleStories.length]);
 
   // Mobile Touch Swipe Handlers
   const touchStartX = useRef<number | null>(null);
@@ -209,13 +167,13 @@ export default function ClientReviews() {
     setVirtualIndex((prev) => prev + diff);
   };
 
-  // Seamless invisible boundary normalization: keeps virtualIndex in [total..total*2-1]
+  // Seamless invisible boundary normalization: keeps virtualIndex in [cycleTotal..cycleTotal*2-1]
   useEffect(() => {
-    if (total <= 0) return;
-    if (virtualIndex >= total * 2 || virtualIndex < total) {
+    if (cycleTotal <= 0 || cycleStories.length === 0) return;
+    if (virtualIndex >= cycleTotal * 2 || virtualIndex < cycleTotal) {
       const timer = setTimeout(() => {
         setIsTransitioning(false);
-        const normalized = (((virtualIndex % total) + total) % total) + total;
+        const normalized = (((virtualIndex % cycleTotal) + cycleTotal) % cycleTotal) + cycleTotal;
         setVirtualIndex(normalized);
 
         // Re-enable smooth transition for subsequent user or auto actions
@@ -228,11 +186,11 @@ export default function ClientReviews() {
 
       return () => clearTimeout(timer);
     }
-  }, [virtualIndex, total]);
+  }, [virtualIndex, cycleTotal, cycleStories.length]);
 
-  // Continuous auto-scroll every 4.5 seconds
+  // Continuous auto-scroll every 4.5 seconds (paused when off-screen or hovered)
   useEffect(() => {
-    if (isPaused) {
+    if (isPaused || !isInViewport) {
       if (autoPlayRef.current) clearInterval(autoPlayRef.current);
       return;
     }
@@ -244,13 +202,13 @@ export default function ClientReviews() {
     return () => {
       if (autoPlayRef.current) clearInterval(autoPlayRef.current);
     };
-  }, [isPaused, nextSlide]);
+  }, [isPaused, isInViewport, nextSlide]);
 
-  // Video autoplay management: play active center card only, pause all others
+  // Video autoplay management: play active center card only when section is visible
   useEffect(() => {
     videoRefs.current.forEach((v, idx) => {
       if (!v) return;
-      if (idx === virtualIndex) {
+      if (idx === virtualIndex && isInViewport) {
         if (v.paused) {
           const playPromise = v.play();
           if (playPromise !== undefined) {
@@ -266,10 +224,37 @@ export default function ClientReviews() {
         }
       }
     });
-  }, [virtualIndex]);
+  }, [virtualIndex, isInViewport]);
+
+  if (isLoading) {
+    return (
+      <section
+        id="reviews"
+        aria-label="Customer Reviews and Stories"
+        className="relative w-full pt-12 sm:pt-16 md:pt-20 pb-14 sm:pb-18 md:pb-22 lg:pb-26 overflow-hidden bg-[#FAF9F7] border-t border-b border-[#EAE3D5]/80 text-[#1C1208] select-none"
+      >
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-3xl mx-auto mb-8 sm:mb-12 px-2">
+            <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-[42px] font-bold tracking-tight text-[#1C1208] leading-tight font-serif-luxury">
+              Customer Diaries — Real Customer Stories
+            </h2>
+            <p className="mt-2 text-xs sm:text-sm text-[#767069] font-light max-w-lg mx-auto">
+              Timeless moments, verified experiences, and handcrafted elegance celebrated by our patrons.
+            </p>
+          </div>
+          <div className="max-w-[920px] h-[480px] mx-auto rounded-[28px] sm:rounded-[36px] bg-white border border-[#EAE3D5] skeleton-shimmer" />
+        </div>
+      </section>
+    );
+  }
+
+  if (stories.length === 0) {
+    return null;
+  }
 
   return (
     <section
+      ref={sectionRef}
       id="reviews"
       aria-label="Customer Reviews and Stories"
       className="relative w-full pt-12 sm:pt-16 md:pt-20 pb-14 sm:pb-18 md:pb-22 lg:pb-26 overflow-hidden bg-[#FAF9F7] border-t border-b border-[#EAE3D5]/80 text-[#1C1208] select-none"
@@ -449,14 +434,15 @@ export default function ClientReviews() {
                           : "transition-none"
                       }`}
                     >
-                      {/* Video element mounted with fallback poster image for zero flash */}
-                      {story.videoUrl ? (
+                      {/* Mount <video> ONLY on the active center card when visible; side cards render lightweight posters */}
+                      {story.videoUrl && isCenter && isInViewport ? (
                         <video
                           ref={(el) => {
                             videoRefs.current[idx] = el;
                           }}
                           src={story.videoUrl}
-                          poster={story.mediaImage}
+                          poster={story.mediaImage && !story.mediaImage.includes("/images/bracelet_") ? story.mediaImage : undefined}
+                          preload="metadata"
                           muted={isMuted}
                           loop
                           playsInline
@@ -464,10 +450,15 @@ export default function ClientReviews() {
                         />
                       ) : (
                         <Image
-                          src={story.mediaImage}
+                          src={
+                            story.mediaImage && !story.mediaImage.includes("/images/bracelet_") && !story.mediaImage.includes("/images/auth_model_")
+                              ? story.mediaImage
+                              : "/images/collection.webp"
+                          }
                           alt={story.name}
                           fill
-                          sizes="400px"
+                          loading="lazy"
+                          sizes={isCenter ? "400px" : "180px"}
                           className="object-cover object-center"
                         />
                       )}
@@ -531,17 +522,11 @@ export default function ClientReviews() {
                         </p>
                       </div>
 
-                      {/* Author Info Chip */}
+                      {/* Author Info Chip (Initial Letter Avatar Only) */}
                       <div className="w-full pt-2 sm:pt-3">
                         <div className="inline-flex items-center gap-2 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full bg-[#FAF9F7] border border-[#EAE3D5] text-[11px] sm:text-xs max-w-full">
-                          <div className="relative w-5 h-5 rounded-full overflow-hidden bg-white border border-[#DDD] shrink-0">
-                            <Image
-                              src={story.avatar}
-                              alt={story.name}
-                              fill
-                              sizes="20px"
-                              className="object-cover"
-                            />
+                          <div className="w-5 h-5 rounded-full bg-gradient-to-tr from-[#9E7B2F] via-[#B8933F] to-[#E6C673] text-white text-[10px] font-bold flex items-center justify-center shrink-0 uppercase">
+                            {(story.name?.trim().charAt(0) || "Z").toUpperCase()}
                           </div>
                           <span className="font-semibold text-[#1C1208] truncate">
                             {story.name}

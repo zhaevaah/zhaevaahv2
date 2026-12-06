@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { apiGetBanners, invalidateApiCache } from "../lib/api";
 
 const DEFAULT_DOUBLE_BANNERS = [
   {
@@ -39,26 +40,34 @@ export default function AdBannerDouble() {
 
     loadCustom();
 
-    // Fetch live from backend database
-    fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"}/banners?type=AD_DOUBLE`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && Array.isArray(data.banners) && data.banners.length >= 2) {
-          setCards(
-            data.banners.slice(0, 2).map((b: any, idx: number) => ({
-              id: b.id || `ad-double-${idx + 1}`,
-              title: b.title || (idx === 0 ? "Women's Rose Gold Necklace" : "Rose Gold Ring For Women"),
-              image: b.image || (idx === 0 ? "/images/ad_banner_necklace_full.jpg" : "/images/ad_banner_ring_full.jpg"),
-              link: b.link || (idx === 0 ? "/women?category=Necklaces%20%26%20Pendants" : "/women?category=Diamond%20Rings"),
-              alt: b.title || `Double Banner ${idx + 1}`,
-            }))
-          );
-        }
-      })
-      .catch(() => {});
+    // Fetch live from coalesced session-cached backend banners API
+    const fetchDoubleBanners = () => {
+      apiGetBanners("AD_DOUBLE")
+        .then((data) => {
+          if (data?.success && Array.isArray(data.banners) && data.banners.length >= 2) {
+            setCards(
+              data.banners.slice(0, 2).map((b: any, idx: number) => ({
+                id: b.id || `ad-double-${idx + 1}`,
+                title: b.title || (idx === 0 ? "Women's Rose Gold Necklace" : "Rose Gold Ring For Women"),
+                image: b.image || (idx === 0 ? "/images/ad_banner_necklace_full.jpg" : "/images/ad_banner_ring_full.jpg"),
+                link: b.link || (idx === 0 ? "/women?category=Necklaces%20%26%20Pendants" : "/women?category=Diamond%20Rings"),
+                alt: b.title || `Double Banner ${idx + 1}`,
+              }))
+            );
+          }
+        })
+        .catch(() => {});
+    };
 
-    window.addEventListener("zhaevaah-home-updated", loadCustom);
-    return () => window.removeEventListener("zhaevaah-home-updated", loadCustom);
+    fetchDoubleBanners();
+
+    const handleUpdated = () => {
+      invalidateApiCache("/banners");
+      loadCustom();
+      fetchDoubleBanners();
+    };
+    window.addEventListener("zhaevaah-home-updated", handleUpdated);
+    return () => window.removeEventListener("zhaevaah-home-updated", handleUpdated);
   }, []);
 
   return (

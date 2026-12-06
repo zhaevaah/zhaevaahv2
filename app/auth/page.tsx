@@ -28,6 +28,7 @@ import {
   apiForgotPassword,
   apiResetPassword,
   apiCompleteProfile,
+  isJwtTokenExpired,
 } from "../../lib/api";
 import { formatAutoDate } from "../../lib/formatters";
 import GoogleSignInButton from "../../components/GoogleSignInButton";
@@ -71,12 +72,12 @@ export default function AuthPage() {
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [authMode, setAuthMode] = useState<AuthMode>("login");
 
-  // Route Protection: If already logged in, redirect away from /auth to home (/)
+  // Route Protection: If already logged in with a valid non-expired token, redirect away from /auth
   useEffect(() => {
     const token = typeof window !== "undefined" ? localStorage.getItem("zhaevaah_token") : null;
     const user = typeof window !== "undefined" ? localStorage.getItem("zhaevaah_user") : null;
 
-    if (token === "demo-token-12345") {
+    if (!token || isJwtTokenExpired(token)) {
       localStorage.removeItem("zhaevaah_token");
       localStorage.removeItem("zhaevaah_user");
       setIsCheckingAuth(false);
@@ -113,6 +114,14 @@ export default function AuthPage() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("expired") === "1") {
+      setErrorMsg("Your session has expired. Please sign in again to continue.");
+    }
+  }, []);
 
   // Carousel
   const [activeSlide, setActiveSlide] = useState(0);

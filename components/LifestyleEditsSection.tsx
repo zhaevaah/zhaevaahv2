@@ -30,7 +30,7 @@ const LIFESTYLE_EDITS: LifestyleEdit[] = [
     number: "02",
     title: "The Office Edit",
     tagline: "Your 9-to-5 deserves a little shine.",
-    image: "/images/auth_model_1.jpg",
+    image: "/images/collection.webp",
     overlayGradient: "from-black/80 via-black/40 to-black/15",
     href: "/women",
   },
@@ -39,7 +39,7 @@ const LIFESTYLE_EDITS: LifestyleEdit[] = [
     number: "03",
     title: "The Date Night Edit",
     tagline: "Let your jewellery do the talking.",
-    image: "/images/ring_beckons_banner.jpg",
+    image: "/category/ring.webp",
     overlayGradient: "from-black/80 via-black/40 to-black/15",
     href: "/women",
   },
@@ -48,7 +48,7 @@ const LIFESTYLE_EDITS: LifestyleEdit[] = [
     number: "04",
     title: "The Weekend Edit",
     tagline: "Casual days, beautiful details.",
-    image: "/images/bracelet_hotsell_banner.jpg",
+    image: "/category/bracelet.webp",
     overlayGradient: "from-black/80 via-black/40 to-black/15",
     href: "/women",
   },
@@ -57,7 +57,7 @@ const LIFESTYLE_EDITS: LifestyleEdit[] = [
     number: "05",
     title: "The Party Edit",
     tagline: "Make an entrance. Leave a sparkle.",
-    image: "/images/ad_banner_double_source.jpg",
+    image: "/category/necklace.webp",
     overlayGradient: "from-black/80 via-black/40 to-black/15",
     href: "/women",
   },
@@ -66,7 +66,7 @@ const LIFESTYLE_EDITS: LifestyleEdit[] = [
     number: "06",
     title: "The Travel Edit",
     tagline: "Take a little elegance everywhere.",
-    image: "/images/collection.webp",
+    image: "/images/footer_banner.webp",
     overlayGradient: "from-black/80 via-black/40 to-black/15",
     href: "/women",
   },
@@ -75,7 +75,23 @@ const LIFESTYLE_EDITS: LifestyleEdit[] = [
 export default function LifestyleEditsSection() {
   const [activeIndex, setActiveIndex] = useState(1); // Default to "The Office Edit"
   const [isPaused, setIsPaused] = useState(false);
+  const [isInViewport, setIsInViewport] = useState(false);
+  const sectionRef = useRef<HTMLElement | null>(null);
   const autoPlayTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setIsInViewport(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      ([entry]) => setIsInViewport(entry.isIntersecting),
+      { rootMargin: "200px" }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
 
   const total = LIFESTYLE_EDITS.length;
 
@@ -116,9 +132,9 @@ export default function LifestyleEditsSection() {
     setIsPaused(false);
   };
 
-  // Continuous auto-scroll: cycles cards smoothly every 4 seconds
+  // Continuous auto-scroll: cycles cards smoothly every 4 seconds only when visible
   useEffect(() => {
-    if (isPaused) {
+    if (isPaused || !isInViewport) {
       if (autoPlayTimerRef.current) clearInterval(autoPlayTimerRef.current);
       return;
     }
@@ -130,7 +146,7 @@ export default function LifestyleEditsSection() {
     return () => {
       if (autoPlayTimerRef.current) clearInterval(autoPlayTimerRef.current);
     };
-  }, [isPaused, nextCard]);
+  }, [isPaused, isInViewport, nextCard]);
 
   const handleCardHover = (index: number) => {
     setIsPaused(true);
@@ -147,6 +163,7 @@ export default function LifestyleEditsSection() {
 
   return (
     <section
+      ref={sectionRef}
       aria-label="Lifestyle Edits - Wear It Where Life Happens"
       className="w-full py-12 sm:py-16 md:py-20 bg-white overflow-hidden"
       onMouseLeave={handleMouseLeave}
@@ -289,7 +306,7 @@ export default function LifestyleEditsSection() {
                 key={item.id}
                 onMouseEnter={() => handleCardHover(index)}
                 onClick={() => handleCardClick(index)}
-                className={`group relative rounded-[28px] lg:rounded-[32px] overflow-hidden transition-all duration-700 ease-out cursor-pointer ${
+                className={`group relative rounded-[28px] lg:rounded-[32px] overflow-hidden transition-[flex-grow,box-shadow] duration-500 ease-out cursor-pointer ${
                   isExpanded
                     ? "md:flex-[5] lg:flex-[6] h-full shadow-2xl ring-1 ring-[#B8933F]/30"
                     : "md:flex-1 h-full shadow-sm hover:shadow-md hover:brightness-105"

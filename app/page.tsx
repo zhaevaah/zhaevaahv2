@@ -42,29 +42,45 @@ export default function Home() {
           <LatestProducts />
 
           {/* Dedicated Men's & Women's Trending Products Section (Women first, then Men) */}
-          <GenderCollectionSection />
+          <div className="cv-auto">
+            <GenderCollectionSection />
+          </div>
 
           {/* 6. Top Products Section (with categories & separate ProductCard UI) */}
-          <TopProducts />
+          <div className="cv-auto">
+            <TopProducts />
+          </div>
 
           {/* 7. Ad Banner (as in Image 1: Women's Rose Gold Necklace & Rose Gold Ring For Women) */}
-          <AdBannerDouble />
+          <div className="cv-auto">
+            <AdBannerDouble />
+          </div>
 
           {/* 8. Top Sold Product of This Week with Carousel (as in Image 2) */}
-          <TopSoldWeekCarousel />
+          <div className="cv-auto">
+            <TopSoldWeekCarousel />
+          </div>
 
           {/* 02 | Wear It Where Life Happens - Lifestyle Expanding Edits */}
-          <LifestyleEditsSection />
+          <div className="cv-auto">
+            <LifestyleEditsSection />
+          </div>
 
           {/* 9. Clients Review Section (What Our Clients Say as in Image 3) */}
-          <ClientReviews />
+          <div className="cv-auto">
+            <ClientReviews />
+          </div>
 
           {/* 10. Banner Again (Rose Gold With Diamond Hotsell Bracelet as in Image 3) */}
-          <RoseGoldBraceletBanner />
+          <div className="cv-auto">
+            <RoseGoldBraceletBanner />
+          </div>
         </main>
 
         {/* 11. Similar Footer with Brand Logo in Left, Shop Now Button, App Badges, & Contact (as in Image 4) */}
-        <Footer />
+        <div className="cv-auto">
+          <Footer />
+        </div>
 
         {/* Global Interactive Overlays */}
         <CartDrawer />

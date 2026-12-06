@@ -16,7 +16,7 @@ export default function ProductGridSkeleton({
 }: ProductGridSkeletonProps) {
   return (
     <div
-      className={`grid gap-2.5 sm:gap-3.5 lg:gap-4 ${
+      className={`grid gap-1.5 sm:gap-2 lg:gap-2.5 ${
         cols === 3
           ? "grid-cols-2 lg:grid-cols-3"
           : cols === 5

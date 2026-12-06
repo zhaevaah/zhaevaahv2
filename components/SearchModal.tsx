@@ -8,6 +8,7 @@ import { useStore } from "../context/StoreContext";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import { fetchProducts } from "../redux/slices/productsSlice";
 import { CatalogProduct } from "../data/products";
+import { CURATED_PRODUCT_TAGS, getProductTags } from "../lib/productTags";
 
 export default function SearchModal() {
   const { isSearchOpen, setIsSearchOpen, addToCart } = useStore();
@@ -26,15 +27,17 @@ export default function SearchModal() {
 
   const normalizedQuery = query.trim().toLowerCase();
 
-  // Search dynamically across real products from database only
+  // Search dynamically across real products and tags from database
   const filtered: CatalogProduct[] = normalizedQuery
     ? allProducts.filter((p) => {
+        const productTags = getProductTags(p);
         return (
           p.title?.toLowerCase().includes(normalizedQuery) ||
           p.category?.toLowerCase().includes(normalizedQuery) ||
           p.description?.toLowerCase().includes(normalizedQuery) ||
           p.metal?.toLowerCase().includes(normalizedQuery) ||
-          p.gemstone?.toLowerCase().includes(normalizedQuery)
+          p.gemstone?.toLowerCase().includes(normalizedQuery) ||
+          productTags.some((t) => t.toLowerCase().includes(normalizedQuery))
         );
       })
     : [];
@@ -88,15 +91,19 @@ export default function SearchModal() {
           </div>
 
           {/* Quick Filter Tags */}
-          <div className="flex flex-wrap items-center gap-2 mb-6">
-            <span className="text-xs text-[#767069]">Popular:</span>
-            {["Diamond Rings", "Solitaire", "18kt Gold", "Bracelets", "Necklaces"].map(
+          <div className="flex flex-wrap items-center gap-1.5 mb-6">
+            <span className="text-xs text-[#767069] mr-0.5">Popular Tags:</span>
+            {CURATED_PRODUCT_TAGS.slice(0, 8).map(
               (tag) => (
                 <button
                   key={tag}
                   type="button"
                   onClick={() => setQuery(tag)}
-                  className="px-2.5 py-1 text-xs bg-[#F7F5F0] hover:bg-[#B8933F] hover:text-white rounded-xs text-[#555] transition-colors cursor-pointer"
+                  className={`px-2.5 py-1 text-xs rounded-full border transition-colors cursor-pointer ${
+                    query.toLowerCase() === tag.toLowerCase()
+                      ? "bg-[#B8933F] text-white border-[#B8933F]"
+                      : "bg-[#F7F5F0] hover:bg-[#B8933F] hover:text-white border-[#EAE3D5] text-[#555]"
+                  }`}
                 >
                   {tag}
                 </button>

@@ -20,7 +20,7 @@ export default function Footer() {
             fill
             loading="lazy"
             sizes="100vw"
-            className="object-cover object-right"
+            className="object-cover object-left md:object-right"
           />
           {/* Subtle gradient overlay on the left for crisp typography while keeping the model 100% clear and vibrant */}
           <div className="absolute inset-0 bg-gradient-to-r from-[#C8A360]/85 via-[#C8A360]/35 to-transparent md:from-[#C8A360]/65 md:via-[#C8A360]/15 md:to-transparent" />
